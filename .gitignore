@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.*
+secrets/
+*.key
+*_key
+*.pem
+*.bak*
+.worktrees/
+*.jsonl
+.DS_Store
