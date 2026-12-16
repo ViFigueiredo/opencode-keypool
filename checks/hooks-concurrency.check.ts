@@ -101,3 +101,27 @@ test("requisicao sem copia (nunca passou por httpRequest) devolve a resposta ori
   assert.equal(ev.response.status, 429);
   assert.equal(fetched, 0);
 });
+
+// Decisao deliberada (achada no teste real): com TODAS as contas em cooldown o plugin nao volta para a chave
+// de preenchimento do provider (que nao e valida); o ultimo recurso e reenviar pela ultima conta atribuida
+// (o cooldown e so uma estimativa e o retry nativo do OpenCode pode acertar quando a conta voltar).
+test("todas as contas em cooldown: loga no_account e ainda envia pela ultima conta atribuida", async () => {
+  const { hooks, logs } = setup(async () => new Response("rate", { status: 429 }));
+
+  const req = await start(hooks, "s1", "P");
+  const ev = { sessionID: "s1", agent: "ag", model: { providerID: "mock" }, request: req, response: new Response("x", { status: 429 }) };
+  await hooks.httpResponse(ev); // A e B falham: as duas entram em cooldown
+  assert.equal(ev.response.status, 429);
+  assert.equal(logs.some((l) => l.ev === "exhausted"), true);
+
+  // proxima tentativa da MESMA sessao (retry nativo do host)
+  const headers: Record<string, string> = { authorization: "Bearer PREENCHIMENTO" };
+  await hooks.modelRequest({ sessionID: "s1", agent: "ag", model: { providerID: "mock" }, kind: "primary", headers });
+  assert.equal(logs.some((l) => l.ev === "no_account"), true);
+  assert.equal(headers.authorization, "Bearer PREENCHIMENTO", "model.request nao inventa conta");
+
+  const retry = new Request("http://127.0.0.1:9911/v1/chat/completions", { method: "POST", body: "P2" });
+  await hooks.httpRequest({ sessionID: "s1", agent: "ag", model: { providerID: "mock" }, request: retry });
+  const auth = retry.headers.get("authorization") ?? "";
+  assert.ok(auth === `Bearer ${KEYS.a}` || auth === `Bearer ${KEYS.b}`, "deve usar uma conta real, nao o preenchimento");
+});

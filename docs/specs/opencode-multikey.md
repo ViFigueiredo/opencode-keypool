@@ -33,7 +33,7 @@ Não-objetivos: gateway/proxy próprio; contornar limites de provedores; armazen
 ```
 OpenCode v2 ── hooks ──▶ server plugin (src/server)
   model.request  ─▶ pick(session) → header Authorization/x-api-key + extras do preset
-  http.request   ─▶ reforça header; guarda cópia do pedido (1 por sessão)
+  http.request   ─▶ reforça header; guarda cópia do pedido atrelada ao objeto Request (ver §11)
   http.response  ─▶ status de conta (401/402/403/429)? cooldown + refaz com a próxima conta
                     todas falharam → devolve a última resposta → runtime-fallback (modelo seguinte)
 TUI plugin (src/tui) ── fs ──▶ multikey.jsonc · opencode-fallback.jsonc · agents.<n>.model
@@ -74,7 +74,7 @@ Validação: `name` único `[A-Za-z0-9_-]`; exatamente um de `keyFile`/`env`; `k
   legível por outros (`g+r`/`o+r`) com aviso e correção opcional.
 - **Escrita de config**: atômica (tmp + rename), backup datado antes, nunca sobrescreve comentário/estrutura que não
   gerencia; `--dry-run` mostra o diff.
-- **Cópia do pedido** para failover fica só em memória, 1 por sessão, limite de sessões; descartada após a resposta.
+- **Cópia do pedido** para failover fica só em memória, atrelada ao objeto `Request` (WeakMap, liberada com ele) e descartada após a resposta (ver §11).
 - **Entrada**: caminhos expandidos e normalizados; nomes validados; sem `eval`/exec; sem rede além do reenvio ao
   mesmo host do pedido original (o reenvio usa a URL do próprio pedido).
 - **Supply chain**: poucas dependências (`jsonc-parser`), `npm publish --provenance`, lockfile, SAST na CI.
@@ -126,3 +126,29 @@ Integração (CI opcional/manual): host OpenCode v2 com provider mock local reto
    exige reinício.
 4. `credential.list()` no TUI pode expor `value` — o projeto **não** o chama.
 5. Termos dos provedores (ver §6) — decisão e texto finais do README são do dono do projeto.
+
+## 11. Achados da integração real (OpenCode 2.4.2, container Docker, 2026-12-16)
+
+Testado com um servidor falso compatível com OpenAI (429/401/200 por chave), `tmux` para o TUI e uma sonda de plugin.
+Estes pontos corrigem ou refinam as seções acima:
+
+1. **Conta e cópia do pedido pertencem ao `Request`, não à sessão.** O host dispara várias requisições simultâneas na
+   mesma sessão (título + principal) e entrega, no `http.response`, o MESMO objeto `Request` do `http.request`
+   (confirmado com sonda). Por sessão, o corpo da 2ª sobrescrevia o da 1ª e o 429 da conta A era contabilizado na B
+   (B entrava em cooldown indevidamente). Agora: `WeakMap<Request, {account, copy}>` e `failover({ from })`.
+   Substitui o "1 cópia por sessão, limite de sessões" da §5.
+2. **Todas as contas em cooldown.** O plugin NÃO volta à chave de preenchimento do provider (inválida): reenvia pela
+   última conta atribuída (o cooldown é estimativa; o retry nativo do host pode acertar quando a conta voltar). O
+   `model.request` registra `no_account` e não inventa conta.
+3. **Camada de comandos do TUI precisa de `mode: "global"`.** Sem isso o `/multikey` fica no modo `base` e não aparece
+   no prompt ("No matching commands"). Também `palette: true`. A parte TUI do pacote é carregada automaticamente
+   quando o pacote está em `plugins` do `opencode.json` e exporta `./tui` (não precisa de `cli.json`).
+4. **`opencode-runtime-fallback`:** o `retry_on_errors` padrão é `[429,500,502,503,504]`; para `401/402/403` das contas
+   acionarem o próximo modelo é preciso listá-los. Geração de título não é coberta por ele (decisão upstream).
+5. **Distribuição:** o host carrega o TypeScript direto (Bun) e resolve `./tui` pelo `exports`; `opencode plugin add`
+   aceita pacote npm ou Git. `@opencode/plugin` é peer opcional (o host fornece a cópia).
+6. **Não reproduzido:** uma vez o plugin ficou inerte num servidor de longa duração depois de muitas recargas e de
+   sessões de TUI encerradas à força; voltou ao reiniciar o serviço. Cinco ciclos de mudança de config depois não
+   repetiram. Mantido como limite conhecido no README.
+7. **Armadilha de teste:** `opencode run` lê o stdin; dentro de `docker exec -i … <<EOF` ele consome o resto do script.
+   Use `</dev/null`.
