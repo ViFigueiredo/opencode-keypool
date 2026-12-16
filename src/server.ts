@@ -65,7 +65,15 @@ export async function setupServer(ctx: HostContext, deps: ServerDeps = {}): Prom
       } catch {
         return null;
       }
-    }
+    },
+    // Sem isto os hooks não conseguem registrar `config_invalid` e a config inválida some em silêncio.
+    errors() {
+      try {
+        return store.errors();
+      } catch {
+        return [];
+      }
+    },
   };
 
   const hooksFactory = deps.createHooks ?? createHooks;

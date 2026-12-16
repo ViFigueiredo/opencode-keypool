@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseConfig } from "../src/config.ts";
 import { createHooks } from "../src/hooks.ts";
+import { setupServer } from "../src/server.ts";
 
 // Regressao achada na instalacao limpa (container Docker, `opencode plugin add`): a validacao recusava qualquer
 // keyFile DENTRO do process.cwd(). O cwd do servico do OpenCode depende de quem o iniciou; com cwd = $HOME todas as
@@ -128,4 +129,40 @@ test("config_invalid aparece na mesma requisicao em que o arquivo mudou (get() a
   const hooks = createHooks({ store, log: (e: any) => logs.push(e) } as any);
   await hooks.modelRequest({ sessionID: "s1", agent: "ag", model: { providerID: "go" }, kind: "primary", headers: {} } as any);
   assert.equal(logs.filter((l) => l.ev === "config_invalid").length, 1);
+});
+
+// Achado no teste real: o server.ts repassava so `get` do store aos hooks e descartava `errors`, entao o
+// diagnostico de config invalida nunca chegava ao log no host de verdade (os testes dos hooks usavam um store
+// falso que ja tinha `errors`).
+test("setupServer repassa errors() do store aos hooks (senao a config invalida some em silencio)", async () => {
+  let recebido: any;
+  await setupServer(
+    { session: { hook: async () => {} }, options: {} } as any,
+    {
+      env: {},
+      createStore: (() => ({ get: () => null, errors: () => ["erro X"] })) as any,
+      createHooks: ((o: any) => {
+        recebido = o;
+        return { modelRequest: async () => {}, httpRequest: async () => {}, httpResponse: async () => {} };
+      }) as any,
+    } as any,
+  );
+  assert.equal(typeof recebido.store.errors, "function");
+  assert.deepEqual(recebido.store.errors(), ["erro X"]);
+});
+
+test("setupServer: errors() do store lancando nao derruba (devolve lista vazia)", async () => {
+  let recebido: any;
+  await setupServer(
+    { session: { hook: async () => {} }, options: {} } as any,
+    {
+      env: {},
+      createStore: (() => ({ get: () => null, errors: () => { throw new Error("boom"); } })) as any,
+      createHooks: ((o: any) => {
+        recebido = o;
+        return { modelRequest: async () => {}, httpRequest: async () => {}, httpResponse: async () => {} };
+      }) as any,
+    } as any,
+  );
+  assert.deepEqual(recebido.store.errors(), []);
 });
