@@ -1,0 +1,91 @@
+name: CI
+
+# Security note: all actions are pinned to full commit SHAs (supply-chain
+# hardening against mutable tag repointing). The trailing comment names the
+# upstream release tag each SHA corresponds to; Dependabot updates these pins.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }} / test + audit + pack check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.x", "24.x"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node ${{ matrix.node }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install (clean)
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Audit production dependencies (fail on high+)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Pack manifest check (no checks/secrets; includes src and LICENSE)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm pack --dry-run --json > pack-manifest.json
+          node - <<'NODE'
+          const fs = require('node:fs')
+          const manifest = JSON.parse(fs.readFileSync('pack-manifest.json', 'utf8'))
+          const paths = (manifest[0]?.files ?? []).map((f) => f.path)
+          if (paths.length === 0) throw new Error('npm pack produced an empty file list')
+
+          const forbidden = [
+            { name: 'checks/', re: /(^|\/)checks\// },
+            { name: '.worktrees/', re: /(^|\/)\.worktrees\// },
+            { name: '*.jsonl', re: /\.jsonl$/i },
+            { name: '.env*', re: /(^|\/)\.env(\.|$|-)/i },
+            // Any secret-looking basename (keys, *.key, *_key, *.pem) outside of
+            // TypeScript source modules (src/keys.ts is intentionally shipped code).
+            { name: '*key* / secret files', re: /(^|\/)([^/]*key[^/]*|[^/]*secret[^/]*|.*\.pem)$/i, allow: /^src\/[^/]+\.ts$/ },
+          ]
+
+          const bad = []
+          for (const p of paths) {
+            for (const rule of forbidden) {
+              if (rule.re.test(p) && !(rule.allow && rule.allow.test(p))) {
+                bad.push(`${p} (matched ${rule.name})`)
+              }
+            }
+          }
+
+          const required = ['src/plugin.ts', 'src/tui-plugin.ts', 'LICENSE']
+          const missing = required.filter((r) => !paths.includes(r))
+          if (missing.length) bad.push(`missing required entries: ${missing.join(', ')}`)
+
+          if (bad.length) {
+            console.error('Pack manifest check FAILED:')
+            for (const b of bad) console.error(`  - ${b}`)
+            console.error('Packed files:\n' + paths.join('\n'))
+            process.exit(1)
+          }
+          console.log(`Pack manifest OK (${paths.length} files):\n` + paths.join('\n'))
+          NODE
+          rm -f pack-manifest.json

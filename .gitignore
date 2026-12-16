@@ -9,4 +9,6 @@ secrets/
 *.bak*
 .worktrees/
 *.jsonl
+*.tgz
+coverage/
 .DS_Store

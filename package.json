@@ -1,15 +1,52 @@
 {
   "name": "opencode-multikey",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Multi-key/multi-account redundancy and a config TUI for OpenCode v2+",
   "license": "MIT",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=22.6" },
+  "main": "./src/plugin.ts",
+  "exports": {
+    ".": "./src/plugin.ts",
+    "./tui": "./src/tui-plugin.ts"
+  },
+  "files": [
+    "src",
+    "LICENSE",
+    "README.md",
+    "README.pt-BR.md",
+    "SECURITY.md"
+  ],
+  "keywords": [
+    "opencode",
+    "plugin",
+    "failover",
+    "multi-key",
+    "multi-account",
+    "opencode-plugin",
+    "tui"
+  ],
+  "engines": {
+    "node": ">=22.6"
+  },
   "scripts": {
-    "test": "node --test checks/*.check.ts"
+    "test": "node --test checks/*.check.ts",
+    "pack:check": "npm pack --dry-run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "jsonc-parser": "^3.3.1"
+  },
+  "peerDependencies": {
+    "@opencode/plugin": ">=2.4.0"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
   }
 }
