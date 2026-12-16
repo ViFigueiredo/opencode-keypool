@@ -224,6 +224,7 @@ test("tui-actions security: ensureKeyFile in existing directory with different m
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "multikey-test-"));
   const sub = path.join(tmp, "custom_dir");
   fs.mkdirSync(sub, { mode: 0o755 });
+  fs.chmodSync(sub, 0o755); // o umask do processo mascara o mode do mkdir; força o modo do cenário
 
   const target = path.join(sub, "keyfile");
   const res = ensureKeyFile(target, { home: tmp });
