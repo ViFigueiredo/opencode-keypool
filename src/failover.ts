@@ -15,6 +15,8 @@ export type FailoverOptions = {
   response: Response;
   /** Reenvia o pedido com outra conta; null quando não dá para reenviar. */
   send: (account: string) => Promise<Response | null> | Response | null;
+  /** Conta que de fato originou a resposta (registrada no http.request). */
+  from?: string;
   maxAttempts?: number;
   onEvent?: (event: FailoverEvent) => void;
 };
@@ -28,7 +30,7 @@ export async function failover(options: FailoverOptions): Promise<Response> {
   const emit = options.onEvent ?? (() => {});
   const maxAttempts = options.maxAttempts ?? 4;
   let response = options.response;
-  let from = picker.assignedTo(sessionID);
+  let from = options.from ?? picker.assignedTo(sessionID);
 
   if (response.ok) return response;
 

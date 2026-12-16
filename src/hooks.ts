@@ -28,6 +28,11 @@ type RequestCopy = {
   body: string | null;
 };
 
+type PendingRequest = {
+  account: string | null;
+  copy: RequestCopy;
+};
+
 type Picker = ReturnType<typeof createPicker>;
 
 function setBounded<V>(map: Map<string, V>, key: string, value: V): void {
@@ -126,7 +131,9 @@ export function createHooks(options: HooksOptions) {
   const fetchFn: FetchFn = options.fetch ?? ((url, init) => fetch(url, init));
 
   const pickers = new Map<string, { signature: string; picker: Picker }>();
-  const copies = new Map<string, RequestCopy>();
+  // O host entrega o mesmo objeto Request em http.request e http.response; atrelar
+  // conta e cópia a ele evita que requisições concorrentes da sessão se sobrescrevam.
+  const pendingRequests = new WeakMap<Request, PendingRequest>();
   const sessionProviders = new Map<string, string>();
 
   function emitLog(event: Record<string, unknown>): void {
@@ -254,9 +261,9 @@ export function createHooks(options: HooksOptions) {
       if (!request) return;
 
       const picker = pickerFor(resolved);
-      const account = picker.assignedTo(sid);
-      const key = account ? getKey(resolved.providerID, account) : null;
-      if (account && key) {
+      const assigned = picker.assignedTo(sid) ?? null;
+      const key = assigned ? getKey(resolved.providerID, assigned) : null;
+      if (assigned && key) {
         try {
           applyAuthToRequestHeaders(request, resolved.provider, key, sid);
         } catch {
@@ -265,9 +272,9 @@ export function createHooks(options: HooksOptions) {
       }
       try {
         const copy = await captureRequest(request);
-        setBounded(copies, sid, copy);
+        pendingRequests.set(request, { account: assigned, copy });
       } catch {
-        copies.delete(sid); // sem cópia, sem reenvio na mesma chamada
+        /* sem cópia, sem reenvio na mesma chamada */
       }
     } catch {
       /* falha segura */
@@ -280,18 +287,20 @@ export function createHooks(options: HooksOptions) {
       if (!sid) return;
       const original: Response | undefined = event?.response;
       if (!original) return;
+      const request = event?.request;
+      const pending =
+        request && typeof request === "object" ? pendingRequests.get(request) : undefined;
+      if (!pending) return;
+      pendingRequests.delete(request);
       const resolved = resolveForEvent(event, sid);
       if (!resolved) return;
 
       const picker = pickerFor(resolved);
-      const copy = copies.get(sid);
-      copies.delete(sid);
-      const send = copy
-        ? makeResend(resolved, copy, sid, event?.request?.signal)
-        : () => null;
+      const send = makeResend(resolved, pending.copy, sid, request?.signal);
       event.response = await failover({
         picker,
         sessionID: sid,
+        from: pending.account ?? undefined,
         response: original,
         send,
         onEvent: (failureEvent) => emitLog({ ...failureEvent, sessionID: sid }),

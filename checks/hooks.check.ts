@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHooks } from "../src/hooks.ts";
-import { MAX_SESSIONS } from "../src/picker.ts";
 
 const FAKE_SECRET = "sk-FAKE0123456789abcdef";
 const FAKE_SECRET_2 = "sk-FAKE0987654321fedcba";
@@ -509,57 +508,8 @@ test("hooks: GET/HEAD corpo da cópia é null; POST mantém corpo em texto intac
   assert.equal(capturedBody, "Corpo do POST secreto");
 });
 
-test("hooks: limite de cópias por sessão (MAX_SESSIONS) descarta a mais antiga", async () => {
-  const store = {
-    get: () => ({
-      version: 1,
-      providers: {
-        anthropic: {
-          accounts: [{ name: "a1", env: "E1" }, { name: "a2", env: "E2" }]
-        }
-      },
-      failoverStatuses: [429]
-    })
-  };
-
-  let fetchCalls = 0;
-  const mockFetch = async () => {
-    fetchCalls++;
-    return new Response("OK", { status: 200 });
-  };
-
-  const hooks = createHooks({ store, readKey: () => FAKE_SECRET, fetch: mockFetch });
-
-  // Inserir MAX_SESSIONS + 5 sessões no laço
-  for (let i = 0; i < MAX_SESSIONS + 5; i++) {
-    const sID = `sess-${i}`;
-    const mh: Record<string, string> = {};
-    await hooks.modelRequest({ sessionID: sID, agent: "ag", model: { providerID: "anthropic" }, kind: "chat", headers: mh });
-    const req = new Request("https://api.anthropic.com");
-    await hooks.httpRequest({ sessionID: sID, agent: "ag", request: req });
-  }
-
-  // sess-0 é a mais antiga e deve ter sido descartada do cache de cópias
-  fetchCalls = 0;
-  const oldestReq = new Request("https://api.anthropic.com");
-  const oldestResp = new Response("429", { status: 429 });
-  const oldestEvent = { sessionID: "sess-0", agent: "ag", request: oldestReq, response: oldestResp };
-  await hooks.httpResponse(oldestEvent);
-
-  assert.equal(fetchCalls, 0, "A cópia de sess-0 foi descartada, logo fetch não deve ser chamado");
-  assert.equal(oldestEvent.response.status, 429, "Deve devolver a resposta original sem fetch");
-
-  // sess-${MAX_SESSIONS + 4} é a mais recente e deve ter cópia guardada, ativando failover (fetch)
-  fetchCalls = 0;
-  const newestID = `sess-${MAX_SESSIONS + 4}`;
-  const newestReq = new Request("https://api.anthropic.com");
-  const newestResp = new Response("429", { status: 429 });
-  const newestEvent = { sessionID: newestID, agent: "ag", request: newestReq, response: newestResp };
-  await hooks.httpResponse(newestEvent);
-
-  assert.equal(fetchCalls, 1, "A sessão mais recente possui cópia, acionando fetch uma vez");
-  assert.equal(newestEvent.response.status, 200);
-});
+// (removido) O limite de cópias por sessão deixou de existir: a cópia agora fica atrelada ao objeto Request
+// (WeakMap) e é liberada com ele. O comportamento de "Request desconhecido" está em hooks-concurrency.check.ts.
 
 test("hooks: troca de config em tempo de execução e remoção de provider faz virar no-op", async () => {
   let currentProvider = "anthropic";
