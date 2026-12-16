@@ -7,7 +7,8 @@
   "private": true,
   "main": "./src/plugin.ts",
   "exports": {
-    ".": "./src/plugin.ts"
+    ".": "./src/plugin.ts",
+    "./tui": "./src/tui-plugin.ts"
   },
   "files": [
     "src",
