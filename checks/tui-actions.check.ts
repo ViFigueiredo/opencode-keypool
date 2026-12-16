@@ -114,7 +114,7 @@ test("tui-actions: setProviderOption rejects invalid option or value without alt
 });
 
 test("tui-actions: ensureKeyFile creates directory 0700 and empty file 0600", () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "multikey-test-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "keypool-test-"));
   const target = path.join(tmp, "secrets", "keyfile");
   const res = ensureKeyFile(target, { home: tmp });
   assert.strictEqual(res.created, true);
@@ -207,7 +207,7 @@ test("tui-actions: setAgentModel rejects invalid model format", () => {
 // --- NOVOS TESTES DE SEGURANÇA E PRESERVAÇÃO ---
 
 test("tui-actions security: ensureKeyFile with existing file containing CONTEUDO-FICTICIO-123 preserves content byte-by-byte and mode", () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "multikey-test-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "keypool-test-"));
   const target = path.join(tmp, "existing_key");
   fs.writeFileSync(target, "CONTEUDO-FICTICIO-123", "utf8");
   fs.chmodSync(target, 0o400);
@@ -221,7 +221,7 @@ test("tui-actions security: ensureKeyFile with existing file containing CONTEUDO
 });
 
 test("tui-actions security: ensureKeyFile in existing directory with different mode (e.g. 0755) keeps directory mode and creates file 0600", () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "multikey-test-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "keypool-test-"));
   const sub = path.join(tmp, "custom_dir");
   fs.mkdirSync(sub, { mode: 0o755 });
   fs.chmodSync(sub, 0o755); // o umask do processo mascara o mode do mkdir; força o modo do cenário
@@ -234,7 +234,7 @@ test("tui-actions security: ensureKeyFile in existing directory with different m
 });
 
 test("tui-actions security: ensureKeyFile rejects path with .git without creating directory and error message never contains secret", () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "multikey-test-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "keypool-test-"));
   const target = path.join(tmp, ".git", "secrets", "key");
   let caughtError: any = null;
   try {

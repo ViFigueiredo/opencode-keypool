@@ -1,5 +1,5 @@
 {
-  "name": "opencode-multikey",
+  "name": "opencode-keypool",
   "version": "0.1.0",
   "description": "Multi-key/multi-account redundancy and a config TUI for OpenCode v2+",
   "license": "MIT",

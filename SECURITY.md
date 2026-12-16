@@ -1,4 +1,4 @@
-# Política de Segurança — opencode-multikey
+# Política de Segurança — opencode-keypool
 
 ## Versões suportadas
 
@@ -36,7 +36,7 @@ Estão no escopo relatos de:
 
 - **Vazamento de chave/segredo** em qualquer saída do plugin: logs (`*.jsonl`),
   mensagens de erro, toasts, TUI, telemetria ou arquivos de configuração
-  (`opencode.json`, `multikey.jsonc`, backups);
+  (`opencode.json`, `keypool.jsonc`, backups);
 - **Escrita fora do esperado**: gravar em caminhos que não sejam a config do
   plugin/fallback e backups datados; sobrescrever comentários/estrutura que o
   plugin não gerencia; escrita não atômica; permissões de arquivo mais abertas

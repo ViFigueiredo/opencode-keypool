@@ -4,7 +4,7 @@ import path from "node:path";
 import { redact } from "./redact.ts";
 
 export const defaultLogFile = (): string =>
-  path.join(os.homedir(), ".local/share/opencode/telemetry/multikey.jsonl");
+  path.join(os.homedir(), ".local/share/opencode/telemetry/keypool.jsonl");
 
 function redactValue(value: unknown): unknown {
   if (typeof value === "string") return redact(value);

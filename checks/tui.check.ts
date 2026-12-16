@@ -15,14 +15,14 @@ function fakeKeymap() {
   };
 }
 
-test("setupTui registra exatamente um comando /multikey com id, titulo, grupo e run", () => {
+test("setupTui registra exatamente um comando /keypool com id, titulo, grupo e run", () => {
   const k = fakeKeymap();
   setupTui({ keymap: k.keymap } as any);
   assert.strictEqual(k.factories.length, 1);
   const commands = k.commands();
   assert.strictEqual(commands.length, 1);
   const [cmd] = commands;
-  assert.strictEqual(cmd.slash.name, "multikey");
+  assert.strictEqual(cmd.slash.name, "keypool");
   assert.ok(typeof cmd.id === "string" && cmd.id.length > 0);
   assert.ok(typeof cmd.title === "string" && cmd.title.length > 0);
   assert.ok(typeof cmd.group === "string" && cmd.group.length > 0);
@@ -65,9 +65,9 @@ test("chamar setupTui duas vezes em contextos distintos nao compartilha estado",
 });
 
 // Achado no teste de integracao REAL (OpenCode 2.4.2, tmux): sem `mode: "global"` a camada fica no modo
-// `base` e o /multikey nao aparece na lista de slash ("No matching commands"). Documentado em
+// `base` e o /keypool nao aparece na lista de slash ("No matching commands"). Documentado em
 // https://opencode.ai/docs/build/plugins/cli (exemplo de `keymap.layer`) e em KeymapLayer.mode.
-test("a camada do /multikey e global (senao o comando nao aparece no prompt) e entra na paleta", () => {
+test("a camada do /keypool e global (senao o comando nao aparece no prompt) e entra na paleta", () => {
   const k = fakeKeymap();
   setupTui({ keymap: k.keymap } as any);
   const layer = k.factories[0]!() as any;

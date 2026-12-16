@@ -6,7 +6,7 @@ import type { HostEvent } from "./types.ts";
 
 export function defaultConfigPath(homeDir?: string): string {
   const home = homeDir || os.homedir();
-  return path.join(home, ".config", "opencode", "multikey.jsonc");
+  return path.join(home, ".config", "opencode", "keypool.jsonc");
 }
 
 export type ServerDeps = {
@@ -32,7 +32,7 @@ export async function setupServer(ctx: HostContext, deps: ServerDeps = {}): Prom
   if (!session || typeof session.hook !== "function") return;
 
   const env = deps.env ?? process.env;
-  if (env.MULTIKEY_OFF === "1") return;
+  if (env.KEYPOOL_OFF === "1") return;
 
   const options = ctx?.options ?? {};
   let configFile = typeof options.configFile === "string" && options.configFile.trim().length > 0

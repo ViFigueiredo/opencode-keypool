@@ -171,7 +171,7 @@ function validateProvider(
   if (config.cooldownMs !== undefined) validateCooldownMs(config.cooldownMs, errors);
 }
 
-/** Faz parse e valida o `multikey.jsonc`; nunca ecoa segredos nas mensagens. */
+/** Faz parse e valida o `keypool.jsonc`; nunca ecoa segredos nas mensagens. */
 export function parseConfig(jsonc: string): ConfigResult {
   let parsed: unknown;
   try {

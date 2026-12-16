@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert";
 import { setupServer, defaultConfigPath } from "../src/server.ts";
 
-test("server: defaultConfigPath returns home/.config/opencode/multikey.jsonc when home provided or os.homedir", () => {
+test("server: defaultConfigPath returns home/.config/opencode/keypool.jsonc when home provided or os.homedir", () => {
   const p = defaultConfigPath("/custom/home");
-  assert.strictEqual(p, "/custom/home/.config/opencode/multikey.jsonc");
+  assert.strictEqual(p, "/custom/home/.config/opencode/keypool.jsonc");
 });
 
 test("server: ctx.session absent does not throw and does not register anything", async () => {
@@ -14,7 +14,7 @@ test("server: ctx.session absent does not throw and does not register anything",
   });
 });
 
-test("server: env.MULTIKEY_OFF === '1' does not register anything", async () => {
+test("server: env.KEYPOOL_OFF === '1' does not register anything", async () => {
   const registered: string[] = [];
   const ctx = {
     session: {
@@ -24,7 +24,7 @@ test("server: env.MULTIKEY_OFF === '1' does not register anything", async () => 
     },
     options: {}
   };
-  await setupServer(ctx, { env: { MULTIKEY_OFF: "1" } });
+  await setupServer(ctx, { env: { KEYPOOL_OFF: "1" } });
   assert.strictEqual(registered.length, 0);
 });
 
@@ -61,7 +61,7 @@ test("server: configFile option is respected and tilde is expanded", async () =>
   let storeCalledWithFile = "";
   const ctx = {
     session: { async hook() {} },
-    options: { configFile: "~/my-multikey.jsonc" }
+    options: { configFile: "~/my-keypool.jsonc" }
   };
   
   await setupServer(ctx, {
@@ -74,7 +74,7 @@ test("server: configFile option is respected and tilde is expanded", async () =>
     createHooks: () => ({ modelRequest: async () => {}, httpRequest: async () => {}, httpResponse: async () => {} })
   });
 
-  assert.strictEqual(storeCalledWithFile, "/home/testuser/my-multikey.jsonc");
+  assert.strictEqual(storeCalledWithFile, "/home/testuser/my-keypool.jsonc");
 });
 
 test("server: if store throws on creation, setupServer does not throw and registers safe no-op hooks", async () => {
@@ -191,7 +191,7 @@ test("server: non-string or empty configFile defaults to defaultConfigPath", asy
     createHooks: () => ({ modelRequest: async () => {}, httpRequest: async () => {}, httpResponse: async () => {} })
   });
 
-  assert.strictEqual(resolvedPath, "/home/custom/.config/opencode/multikey.jsonc");
+  assert.strictEqual(resolvedPath, "/home/custom/.config/opencode/keypool.jsonc");
 });
 
 test("server: store creation exception does not propagate from setupServer", async () => {

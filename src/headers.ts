@@ -1,5 +1,5 @@
 export const PRESETS = ["opencode-go"] as const;
-export const USER_AGENT = "opencode-multikey/1.0";
+export const USER_AGENT = "opencode-keypool/1.0";
 
 export type AuthSpec = {
   header: string;

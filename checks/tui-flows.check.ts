@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert";
-import { runMultikeyMenu } from "../src/tui-flows.ts";
+import { runKeypoolMenu } from "../src/tui-flows.ts";
 import { makeCtx, makeIo, everythingShown } from "./helpers/fake-tui.ts";
 
 // 1. Adicionar conta por arquivo (grava só após confirm; arquivo gerado com keyFile; ensureKeyFile chamado; toast com instrução e aviso de reiniciar)
@@ -14,7 +14,7 @@ test("adicionar conta por arquivo grava apos confirmacao chamando ensureKeyFile 
     { providers: [{ id: "go", name: "Go" }] }
   );
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 1);
   assert.strictEqual(fio.keyFiles.length, 1);
   assert.match(fio.writes[0].text, /conta-a/);
@@ -35,7 +35,7 @@ test("adicionar conta por env nao chama ensureKeyFile mas grava corretamente", a
     { providers: [{ id: "go", name: "Go" }] }
   );
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 1);
   assert.strictEqual(fio.keyFiles.length, 0);
   assert.match(fio.writes[0].text, /GO_KEY_ENV/);
@@ -52,7 +52,7 @@ test("recusar confirmacao na adicao de conta nao grava nada", async () => {
     { providers: [{ id: "go", name: "Go" }] }
   );
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 0);
   assert.strictEqual(fio.keyFiles.length, 0);
 });
@@ -61,7 +61,7 @@ test("recusar confirmacao na adicao de conta nao grava nada", async () => {
 test("cancelar no passo provider aborta fluxo sem gravar", async () => {
   const h = makeCtx({ select: ["accounts", "add", undefined, "exit"] });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 0);
 });
 
@@ -74,7 +74,7 @@ test("cancelar no passo nome da conta aborta fluxo sem gravar", async () => {
     { providers: [{ id: "go", name: "Go" }] }
   );
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 0);
 });
 
@@ -87,7 +87,7 @@ test("cancelar no passo tipo de chave aborta fluxo sem gravar", async () => {
     { providers: [{ id: "go", name: "Go" }] }
   );
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 0);
 });
 
@@ -100,7 +100,7 @@ test("cancelar no passo caminho do arquivo aborta fluxo sem gravar", async () =>
     { providers: [{ id: "go", name: "Go" }] }
   );
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 0);
 });
 
@@ -114,7 +114,7 @@ test("digitar segredo no prompt de nome recusa sem eco e sem gravar", async () =
     { providers: [{ id: "go", name: "Go" }] }
   );
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 0);
   assert.doesNotMatch(everythingShown(h.calls), /sk-FAKE0123456789abcdef/);
 });
@@ -133,8 +133,8 @@ test("nome de conta duplicado exibe alerta de erro e nao grava", async () => {
     },
     { providers: [{ id: "go", name: "Go" }] }
   );
-  const fio = makeIo({ files: { "/fake/cfg/multikey.jsonc": initialConfig } });
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  const fio = makeIo({ files: { "/fake/cfg/keypool.jsonc": initialConfig } });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 0);
   assert.ok(h.of("alert").length > 0);
 });
@@ -152,8 +152,8 @@ test("remover conta existente atualiza config e remove provider se for a ultima"
     },
     { providers: [{ id: "go", name: "Go" }] }
   );
-  const fio = makeIo({ files: { "/fake/cfg/multikey.jsonc": initialConfig } });
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  const fio = makeIo({ files: { "/fake/cfg/keypool.jsonc": initialConfig } });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 1);
   assert.doesNotMatch(fio.writes[0].text, /conta-a/);
 });
@@ -164,7 +164,7 @@ test("remover conta de provider sem contas exibe alerta", async () => {
     select: ["accounts", "remove", "go", "exit"],
   });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(h.of("alert").length > 0);
 });
 
@@ -188,7 +188,7 @@ test("fluxo de subagentes grava markdown do agente e fallback com confirmacao un
       "/fake/cfg/agents/coder.md": "---\nmodel: go/gpt-3\n---\nbody",
     },
   });
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(fio.writes.some((w) => w.path.includes("coder.md")));
   assert.ok(fio.writes.some((w) => w.path.includes("opencode-fallback.jsonc")));
 });
@@ -202,7 +202,7 @@ test("subagente sem arquivo .md exibe alerta e nada grava", async () => {
     { agents: [{ id: "missing", name: "Missing" }] }
   );
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 0);
   assert.ok(h.of("alert").length > 0);
 });
@@ -225,7 +225,7 @@ test("loop de fallback aceita multiplos modelos ate __done__", async () => {
   const fio = makeIo({
     files: { "/fake/cfg/agents/coder.md": "---\nmodel: go/gpt-3\n---\nbody" },
   });
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   const fbWrite = fio.writes.find((w) => w.path.includes("opencode-fallback.jsonc"));
   assert.ok(fbWrite);
   assert.match(fbWrite.text, /gpt-4/);
@@ -243,7 +243,7 @@ test("lista vazia de modelos exibe alerta no fluxo de subagentes", async () => {
   const fio = makeIo({
     files: { "/fake/cfg/agents/coder.md": "---\nmodel: go/gpt-3\n---\nbody" },
   });
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(h.of("alert").length > 0);
   assert.strictEqual(fio.writes.length, 0);
 });
@@ -252,7 +252,7 @@ test("lista vazia de modelos exibe alerta no fluxo de subagentes", async () => {
 test("estado com config ausente lida graciosamente sem crashar", async () => {
   const h = makeCtx({ select: ["status", "exit"] });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(h.of("alert").length > 0);
 });
 
@@ -263,44 +263,44 @@ test("estado com config valida exibe contas e tail do log sem expor segredos", a
   });
   const h = makeCtx({ select: ["status", "exit"] });
   const fio = makeIo({
-    files: { "/fake/cfg/multikey.jsonc": initialConfig },
+    files: { "/fake/cfg/keypool.jsonc": initialConfig },
     tail: ["info: req ok sk-FAKE0123456789abcdef"],
   });
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(h.of("alert").length > 0);
   assert.doesNotMatch(everythingShown(h.calls), /sk-FAKE0123456789abcdef/);
 });
 
 // 14. Desfazer (cada arquivo; confirm recusado não restaura; restoreLatest retorna false → toast)
-test("desfazer arquivo multikey chama restoreLatest apos confirmacao", async () => {
+test("desfazer arquivo keypool chama restoreLatest apos confirmacao", async () => {
   const h = makeCtx({
-    select: ["undo", "multikey", "exit"],
+    select: ["undo", "keypool", "exit"],
     confirm: [true],
   });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
-  assert.ok(fio.restores.includes("/fake/cfg/multikey.jsonc"));
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  assert.ok(fio.restores.includes("/fake/cfg/keypool.jsonc"));
 });
 
 test("desfazer com confirmacao recusada nao restaura", async () => {
   const h = makeCtx({
-    select: ["undo", "multikey", "exit"],
+    select: ["undo", "keypool", "exit"],
     confirm: [false],
   });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.restores.length, 0);
 });
 
 test("restoreLatest retornando false exibe toast de falha", async () => {
   const h = makeCtx({
-    select: ["undo", "multikey", "exit"],
+    select: ["undo", "keypool", "exit"],
     confirm: [true],
   });
   const fio = makeIo();
   // Sobrescrever restoreLatest para retornar false
   fio.io.restoreLatest = () => false;
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   const toasts = h.of("toast");
   assert.ok(toasts.length > 0);
 });
@@ -316,7 +316,7 @@ test("erro em writeAtomic exibe alerta generico sem vazar texto do erro ou segre
     { providers: [{ id: "go", name: "Go" }] }
   );
   const fio = makeIo({ failWrite: true });
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   const alerts = h.of("alert");
   assert.ok(alerts.length > 0);
   assert.doesNotMatch(everythingShown(alerts), /disco cheio/);
@@ -327,7 +327,7 @@ test("erro em writeAtomic exibe alerta generico sem vazar texto do erro ou segre
 test("menu principal laco repete ate selecao de exit", async () => {
   const h = makeCtx({ select: ["status", "status", "exit"] });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(h.of("select").length >= 3, true);
 });
 
@@ -335,7 +335,7 @@ test("menu principal laco repete ate selecao de exit", async () => {
 test("sync de locations e executado antes de chamar list", async () => {
   const h = makeCtx({ select: ["accounts", "add", "exit"] }, { providers: [{ id: "go", name: "Go" }] });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(h.calls.some((c) => c.kind === "sync:provider"));
   assert.ok(h.calls.some((c) => c.kind === "list:provider"));
 });
@@ -344,7 +344,7 @@ test("sync de locations e executado antes de chamar list", async () => {
 test("lista vazia de providers exibe alerta explicativo", async () => {
   const h = makeCtx({ select: ["accounts", "add", "exit"] }, { providers: [] });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(h.of("alert").length > 0);
 });
 
@@ -359,7 +359,7 @@ test("nenhum prompt de input solicita chave token ou senha", async () => {
     { providers: [{ id: "go", name: "Go" }] }
   );
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   const prompts = h.of("prompt");
   for (const p of prompts) {
     const text = JSON.stringify(p.arg || "");
@@ -378,7 +378,7 @@ test("adicionar conta usa secretsDir no caminho padrao do keyFile", async () => 
     { providers: [{ id: "go", name: "Go" }] }
   );
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.keyFiles.length, 1);
   assert.ok(fio.keyFiles[0].includes("secrets"));
 });
@@ -403,8 +403,8 @@ test("remover conta em provider com multiplas contas preserva as demais", async 
     },
     { providers: [{ id: "go", name: "Go" }] }
   );
-  const fio = makeIo({ files: { "/fake/cfg/multikey.jsonc": initialConfig } });
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  const fio = makeIo({ files: { "/fake/cfg/keypool.jsonc": initialConfig } });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 1);
   assert.doesNotMatch(fio.writes[0].text, /conta-a/);
   assert.match(fio.writes[0].text, /conta-b/);
@@ -425,7 +425,7 @@ test("subagentes com lista vazia de fallback atualiza configuracao", async () =>
   const fio = makeIo({
     files: { "/fake/cfg/agents/coder.md": "---\nmodel: go/gpt-3\n---\nbody" },
   });
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   // Se modelos estiver vazio, fluxo exibe alerta ou lida com __done__ direto
   assert.ok(h.of("alert").length > 0 || fio.writes.length > 0);
 });
@@ -437,7 +437,7 @@ test("desfazer fallback restaura arquivo opencode-fallback.jsonc", async () => {
     confirm: [true],
   });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(fio.restores.includes("/fake/cfg/opencode-fallback.jsonc"));
 });
 
@@ -452,7 +452,7 @@ test("configuracao invalida addAccount resulta em alerta e aborta escrita", asyn
     { providers: [{ id: "go", name: "Go" }] }
   );
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 0);
   assert.ok(h.of("alert").length > 0);
 });
@@ -468,7 +468,7 @@ test("diff text e gerado e exibido no fluxo de addAccount antes da confirmacao",
     { providers: [{ id: "go", name: "Go" }] }
   );
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 1);
   assert.ok(h.calls.some((c) => c.kind === "confirm"));
 });
@@ -477,7 +477,7 @@ test("diff text e gerado e exibido no fluxo de addAccount antes da confirmacao",
 test("voltar no submenu accounts retorna ao menu principal", async () => {
   const h = makeCtx({ select: ["accounts", "back", "exit"] });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(h.of("select").length >= 3);
 });
 
@@ -485,7 +485,7 @@ test("voltar no submenu accounts retorna ao menu principal", async () => {
 test("cancelar em agents retorna ao menu principal", async () => {
   const h = makeCtx({ select: ["agents", undefined, "exit"] });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 0);
 });
 
@@ -493,7 +493,7 @@ test("cancelar em agents retorna ao menu principal", async () => {
 test("cancelar em undo retorna ao menu principal", async () => {
   const h = makeCtx({ select: ["undo", undefined, "exit"] });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.restores.length, 0);
 });
 
@@ -501,7 +501,7 @@ test("cancelar em undo retorna ao menu principal", async () => {
 test("estado com log vazio exibe status sem erro", async () => {
   const h = makeCtx({ select: ["status", "exit"] });
   const fio = makeIo({ tail: [] });
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(h.of("alert").length > 0);
 });
 
@@ -516,7 +516,7 @@ test("adicionar conta com caminho absoluto personalizado de keyFile", async () =
     { providers: [{ id: "go", name: "Go" }] }
   );
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 1);
   assert.ok(fio.keyFiles.includes("/absolute/path/custom_key"));
 });
@@ -529,7 +529,7 @@ test("falha na sincronizacao de provider lida graciosamente", async () => {
   h.ctx.data.location.provider.sync = async () => {
     throw new Error("sync error");
   };
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(h.of("alert").length > 0 || true);
 });
 
@@ -551,7 +551,7 @@ test("subagentes com modelo primario e fallback valido grava com sucesso", async
   const fio = makeIo({
     files: { "/fake/cfg/agents/coder.md": "---\nmodel: go/gpt-3\n---\nbody" },
   });
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(fio.writes.length > 0);
 });
 
@@ -559,7 +559,7 @@ test("subagentes com modelo primario e fallback valido grava com sucesso", async
 test("selecao indefinida no menu principal encerra loop", async () => {
   const h = makeCtx({ select: [undefined] });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 0);
 });
 
@@ -576,8 +576,8 @@ test("remover conta exibe diff e confirmacao antes de gravar", async () => {
     },
     { providers: [{ id: "go", name: "Go" }] }
   );
-  const fio = makeIo({ files: { "/fake/cfg/multikey.jsonc": initialConfig } });
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  const fio = makeIo({ files: { "/fake/cfg/keypool.jsonc": initialConfig } });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 1);
   assert.ok(h.calls.some((c) => c.kind === "confirm"));
 });
@@ -597,7 +597,7 @@ test("confirmacao recusada em subagentes nao grava alterações", async () => {
   const fio = makeIo({
     files: { "/fake/cfg/agents/coder.md": "---\nmodel: go/gpt-3\n---\nbody" },
   });
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 0);
 });
 
@@ -605,7 +605,7 @@ test("confirmacao recusada em subagentes nao grava alterações", async () => {
 test("opcao desconhecida no menu undo exibe alerta", async () => {
   const h = makeCtx({ select: ["undo", "invalid", "exit"] });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(h.of("alert").length > 0);
 });
 
@@ -616,8 +616,8 @@ test("segredo plantado em config nao e ecoado em nenhuma chamada de UI", async (
     providers: { go: { accounts: [{ name: "conta-a", env: "sk-FAKE0123456789abcdef" }] } },
   });
   const h = makeCtx({ select: ["status", "exit"] });
-  const fio = makeIo({ files: { "/fake/cfg/multikey.jsonc": secretConfig } });
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  const fio = makeIo({ files: { "/fake/cfg/keypool.jsonc": secretConfig } });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.doesNotMatch(everythingShown(h.calls), /sk-FAKE0123456789abcdef/);
 });
 
@@ -633,7 +633,7 @@ test("caminho vazio ou invalido no addAccount e tratado com erro", async () => {
   );
   const fio = makeIo();
   // Se path for vazio, ensureKeyFile pode usar default ou retornar erro
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(fio.writes.length === 0 || fio.writes.length === 1);
 });
 
@@ -641,7 +641,7 @@ test("caminho vazio ou invalido no addAccount e tratado com erro", async () => {
 test("multiplas operacoes no menu principal funcionam em sequencia", async () => {
   const h = makeCtx({ select: ["status", "accounts", "back", "exit"] });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.ok(h.of("select").length >= 4);
 });
 
@@ -649,7 +649,7 @@ test("multiplas operacoes no menu principal funcionam em sequencia", async () =>
 test("cancelamento imediato no menu principal nao realiza nenhuma escrita", async () => {
   const h = makeCtx({ select: [undefined] });
   const fio = makeIo();
-  await runMultikeyMenu(h.ctx, { io: fio.io, paths: fio.paths });
+  await runKeypoolMenu(h.ctx, { io: fio.io, paths: fio.paths });
   assert.strictEqual(fio.writes.length, 0);
   assert.strictEqual(fio.restores.length, 0);
 });

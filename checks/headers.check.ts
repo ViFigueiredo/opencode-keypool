@@ -46,7 +46,7 @@ test("headers: preset opencode-go adiciona x-opencode-session e User-Agent remov
   });
 
   assert.equal(res["x-opencode-session"], "sess-123");
-  assert.match(res["user-agent"] || "", /^opencode-multikey\//);
+  assert.match(res["user-agent"] || "", /^opencode-keypool\//);
   assert.equal(res["Custom"], "value");
   assert.equal(Object.keys(res).filter(k => k.toLowerCase() === "x-opencode-session").length, 1);
 });

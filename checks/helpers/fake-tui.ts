@@ -1,4 +1,4 @@
-// Harness dos testes da interface /multikey: um `ctx` falso que registra TODA chamada de UI
+// Harness dos testes da interface /keypool: um `ctx` falso que registra TODA chamada de UI
 // e responde com respostas roteirizadas, mais um `io` em memória. Os testes montam um roteiro
 // (script) e depois inspecionam `calls`, `writes`, `restores`.
 //
@@ -16,7 +16,7 @@
 //   provider:         o id do provider (ex.: "go");  conta: o nome da conta
 //   agente:           o id do agente;  modelo: "<providerID>/<modelID>"
 //   fallback:         "<providerID>/<modelID>" ou "__done__" para concluir
-//   desfazer:         "multikey" | "fallback"
+//   desfazer:         "keypool" | "fallback"
 
 export type Call = { kind: string; arg: any };
 
@@ -127,7 +127,7 @@ export function makeIo(opts: FakeIoOptions = {}) {
     tailLog: (n: number) => (opts.tail ?? []).slice(-n),
   };
   const paths = {
-    multikey: "/fake/cfg/multikey.jsonc",
+    keypool: "/fake/cfg/keypool.jsonc",
     fallback: "/fake/cfg/opencode-fallback.jsonc",
     agentsDir: "/fake/cfg/agents",
     secretsDir: "/fake/cfg/secrets",

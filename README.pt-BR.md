@@ -1,8 +1,8 @@
-# opencode-multikey
+# opencode-keypool
 
 Use **várias chaves de API / contas do mesmo provider** no [OpenCode](https://opencode.ai) v2+ com
 **redundância**: quando uma conta leva rate limit ou é recusada, o plugin refaz de forma transparente a
-*mesma requisição* com a próxima conta, **dentro da mesma chamada**. Inclui um TUI `/multikey` para gerenciar
+*mesma requisição* com a próxima conta, **dentro da mesma chamada**. Inclui um TUI `/keypool` para gerenciar
 providers, contas e a cadeia de modelo/fallback de cada subagente.
 
 > English: [README.md](README.md)
@@ -22,6 +22,16 @@ providers, contas e a cadeia de modelo/fallback de cada subagente.
 > uso de várias contas. Este plugin é **redundância para contas/chaves que você possui legitimamente** (pessoal +
 > equipe, principal + reserva), **não** um jeito de contornar limites. Leia os termos do seu provedor antes de usar.
 
+## Projeto relacionado
+
+O [`opencode-multikey`](https://github.com/AB6162/opencode-multikey) (npm: `opencode-multikey`, de AB6162) tem objetivo parecido e é
+mais maduro no que o OpenCode Go tem de específico: guarda as chaves no banco de credenciais nativo do OpenCode, entende as
+janelas de quota de 5 horas / semanal / mensal por modelo e traz dashboard completo, uma ferramenta headless e migração do v1.
+O `opencode-keypool` segue outro caminho: chaves em arquivos `0600` ou variáveis de ambiente para **qualquer** provider,
+rodízio sticky por sessão, reenvio dentro da mesma chamada (sem depender do orçamento de tentativas do host) e um TUI
+para editar o modelo e a cadeia de fallback de cada agente. Escolha o que servir. **Não habilite os dois no mesmo provider** –
+ambos reescrevem o header `Authorization`.
+
 ## Requisitos
 
 - OpenCode **v2.4+** (desenvolvido e verificado na **2.4.2**). O plugin usa a API de plugins v2
@@ -31,23 +41,23 @@ providers, contas e a cadeia de modelo/fallback de cada subagente.
 
 ## Instalação
 
-Adicione o pacote ao `opencode.json` (isso também carrega a parte TUI `/multikey` automaticamente):
+Adicione o pacote ao `opencode.json` (isso também carrega a parte TUI `/keypool` automaticamente):
 
 ```jsonc
 {
   "plugins": [
     {
-      "package": "opencode-multikey",
-      "options": { "configFile": "~/.config/opencode/multikey.jsonc" } // opcional, este é o padrão
+      "package": "opencode-keypool",
+      "options": { "configFile": "~/.config/opencode/keypool.jsonc" } // opcional, este é o padrão
     }
   ]
 }
 ```
 
-ou deixe o OpenCode fazer isso: `opencode plugin add opencode-multikey` (npm) ou
-`opencode plugin add git+https://github.com/DONO/opencode-multikey.git` (Git; troque `DONO`). O `plugin add` só aceita
+ou deixe o OpenCode fazer isso: `opencode plugin add opencode-keypool` (npm) ou
+`opencode plugin add git+https://github.com/DONO/opencode-keypool.git` (Git; troque `DONO`). O `plugin add` só aceita
 nome de pacote npm ou especificador Git – não aceita pasta local nem tarball. A partir de um checkout local, ponha o
-caminho absoluto em `plugins` (`"package": "/caminho/para/opencode-multikey"`).
+caminho absoluto em `plugins` (`"package": "/caminho/para/opencode-keypool"`).
 
 **Reinicie o OpenCode** depois de alterar a lista `plugins`. Ao atualizar um plugin instalado por Git, o OpenCode
 reaproveita o cache: rode `opencode plugin remove <spec>`, apague a pasta dele em `~/.cache/opencode/npm/` e adicione de novo.
@@ -78,7 +88,7 @@ reaproveita o cache: rode `opencode plugin remove <spec>`, apague a pasta dele e
    # cole cada chave no respectivo arquivo com o seu editor
    ```
 
-3. Crie `~/.config/opencode/multikey.jsonc`:
+3. Crie `~/.config/opencode/keypool.jsonc`:
 
    ```jsonc
    {
@@ -95,9 +105,9 @@ reaproveita o cache: rode `opencode plugin remove <spec>`, apague a pasta dele e
    }
    ```
 
-4. Reinicie o OpenCode e use `go/deepseek-v4.1-flash`. Ou pule os passos 2–3 e rode **`/multikey`** no TUI.
+4. Reinicie o OpenCode e use `go/deepseek-v4.1-flash`. Ou pule os passos 2–3 e rode **`/keypool`** no TUI.
 
-## Referência de configuração (`multikey.jsonc`)
+## Referência de configuração (`keypool.jsonc`)
 
 | Campo | Onde | Padrão | Significado |
 |---|---|---|---|
@@ -113,7 +123,7 @@ reaproveita o cache: rode `opencode plugin remove <spec>`, apague a pasta dele e
 
 O arquivo é relido quando muda (pela data de modificação); uma edição inválida mantém a última config válida. Os erros de
 validação **nunca são silenciosos**: vão uma vez para o log como evento `config_invalid` (só mensagens – nunca chaves) e
-aparecem em `/multikey → Estado`. Opção: `MULTIKEY_OFF=1` (no ambiente do servidor do OpenCode) desliga o plugin.
+aparecem em `/keypool → Estado`. Opção: `KEYPOOL_OFF=1` (no ambiente do servidor do OpenCode) desliga o plugin.
 
 ## Como o failover funciona
 
@@ -128,7 +138,7 @@ requisição ──▶ conta da sessão (sticky)
 Conta e cópia do pedido ficam atreladas a cada requisição HTTP (o OpenCode pode disparar várias ao mesmo tempo na mesma
 sessão, como título + principal). Se todas as contas estiverem em cooldown, o plugin ainda usa a última conta da sessão
 como último recurso, em vez de uma chave de preenchimento. Os eventos (`assign`, `failover`, `exhausted`, `no_account`)
-vão para `~/.local/share/opencode/telemetry/multikey.jsonl` – só *nomes* de conta e status, nunca chaves nem corpos.
+vão para `~/.local/share/opencode/telemetry/keypool.jsonl` – só *nomes* de conta e status, nunca chaves nem corpos.
 
 ### Fallback para outro modelo
 
@@ -143,9 +153,9 @@ Quando todas as contas falham, roda o retry nativo do OpenCode e depois o erro a
                "fallback_models": ["outro-provider/modelo"], "foreground_task_fallback": false } }
 ```
 
-## O TUI `/multikey`
+## O TUI `/keypool`
 
-Digite `/multikey` (ou abra a paleta de comandos). Tudo mostra um diff e pede confirmação antes de gravar; um backup
+Digite `/keypool` (ou abra a paleta de comandos). Tudo mostra um diff e pede confirmação antes de gravar; um backup
 datado é feito antes, e **Desfazer** o restaura.
 
 - **Contas e providers** – adicionar/remover contas. Para um *arquivo* de chave, o TUI cria o arquivo vazio com modo
@@ -158,17 +168,17 @@ datado é feito antes, e **Desfazer** o restaura.
 
 Verificado no OpenCode 2.4.2 em um container limpo com um servidor falso compatível com OpenAI: failover
 `A(429) → B`, as duas contas falhando, requisições simultâneas na mesma sessão, a cadeia
-`bad(401) → a(429) → outro modelo`, mudanças repetidas de config, e o menu `/multikey` real com o fluxo de **adicionar
+`bad(401) → a(429) → outro modelo`, mudanças repetidas de config, e o menu `/keypool` real com o fluxo de **adicionar
 conta** (diff, confirmação, arquivo de chave `0600`, backup datado). A tela de **Estado** também foi
 conduzida em um TUI real. Os fluxos de remover / subagentes / desfazer são cobertos por testes unitários com um host
 falso, mas não foram conduzidos em um TUI real. Limites:
 
 - Só a 2.4.2 foi testada; os hooks HTTP são experimentais no OpenCode.
-- Se o failover nunca acontece, olhe `~/.local/share/opencode/telemetry/multikey.jsonl`: uma linha `config_invalid` diz o motivo.
+- Se o failover nunca acontece, olhe `~/.local/share/opencode/telemetry/keypool.jsonl`: uma linha `config_invalid` diz o motivo.
 - Mudanças de config/`plugins` exigem reiniciar o OpenCode (o próprio arquivo de config é relido ao vivo).
 - O estado (cooldowns, sessão→conta) fica em memória e zera ao reiniciar.
 - A geração de título não é coberta pelo `opencode-runtime-fallback` (decisão dele); o título pode falhar enquanto a resposta funciona.
-- Editar pelo TUI um `multikey.jsonc` compacto em uma linha reformata as entradas vizinhas (os comentários são mantidos).
+- Editar pelo TUI um `keypool.jsonc` compacto em uma linha reformata as entradas vizinhas (os comentários são mantidos).
 - O reenvio tem prazo de 30 s para receber os *headers* da resposta (um corpo em streaming lento nunca é cortado) e
   respeita o cancelamento do host. Corpos acima de 16 MiB não são copiados e, por isso, não têm failover.
 - Permissões de arquivo: a checagem `0600` usa os bits POSIX; no Windows ela é ignorada – proteja o arquivo de chave com ACLs do NTFS.
@@ -188,7 +198,7 @@ npm test            # node --test checks/*.check.ts  (Node >= 22.6)
 npm run pack:check  # o que seria publicado
 ```
 
-O desenho está em [`docs/specs/opencode-multikey.md`](docs/specs/opencode-multikey.md); os testes ficam em `checks/`
+O desenho está em [`docs/specs/opencode-keypool.md`](docs/specs/opencode-keypool.md); os testes ficam em `checks/`
 (testes primeiro; as camadas voltadas ao host são exercitadas com um `ctx` falso em `checks/helpers/fake-tui.ts`).
 Passos de publicação para mantenedores: [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
 

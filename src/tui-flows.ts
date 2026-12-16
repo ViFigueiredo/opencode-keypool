@@ -18,7 +18,7 @@ import {
 } from "./tui-actions.ts";
 
 export type TuiPaths = {
-  multikey: string;
+  keypool: string;
   fallback: string;
   agentsDir: string;
   secretsDir: string;
@@ -117,7 +117,7 @@ const defaultIo: TuiIo = {
 function defaultPaths(): TuiPaths {
   const configDir = path.join(os.homedir(), ".config", "opencode");
   return {
-    multikey: path.join(configDir, "multikey.jsonc"),
+    keypool: path.join(configDir, "keypool.jsonc"),
     fallback: path.join(configDir, "opencode-fallback.jsonc"),
     agentsDir: path.join(configDir, "agents"),
     secretsDir: path.join(configDir, "secrets"),
@@ -140,7 +140,7 @@ async function alertUser(
 }
 
 function notify(ctx: TuiFlowContext, message: string, variant: string): void {
-  ctx.ui.toast.show({ title: "multikey", message: redact(message), variant });
+  ctx.ui.toast.show({ title: "keypool", message: redact(message), variant });
 }
 
 async function syncCollection(collection: { sync(location?: unknown): Promise<void> }, location: unknown): Promise<void> {
@@ -192,7 +192,7 @@ async function writeChanges(
     return true;
   } catch {
     // Erro de I/O pode carregar caminhos/segredos; nunca ecoa o texto do erro.
-    await alertUser(ctx, "multikey", WRITE_FAILURE);
+    await alertUser(ctx, "keypool", WRITE_FAILURE);
     return false;
   }
 }
@@ -202,7 +202,7 @@ async function promptAccountName(ctx: TuiFlowContext): Promise<string | null> {
   if (input === undefined) return null;
   const name = input.trim();
   if (!ACCOUNT_NAME_PATTERN.test(name) || containsSecret(name)) {
-    await alertUser(ctx, "multikey", "Nome de conta inválido.");
+    await alertUser(ctx, "keypool", "Nome de conta inválido.");
     return null;
   }
   return name;
@@ -256,7 +256,7 @@ async function runAddAccount(
     if (input === undefined) return;
     const envName = input.trim();
     if (envName.length === 0) {
-      await alertUser(ctx, "multikey", "Nome de variável inválido.");
+      await alertUser(ctx, "keypool", "Nome de variável inválido.");
       return;
     }
     account = { name: accountName, env: envName };
@@ -264,10 +264,10 @@ async function runAddAccount(
     return;
   }
 
-  const current = io.readFile(paths.multikey) ?? "";
+  const current = io.readFile(paths.keypool) ?? "";
   const result = addAccount(current, providerId, account);
   if (!result.ok) {
-    await alertUser(ctx, "multikey", "Não foi possível adicionar a conta.");
+    await alertUser(ctx, "keypool", "Não foi possível adicionar a conta.");
     return;
   }
 
@@ -279,13 +279,13 @@ async function runAddAccount(
     try {
       io.ensureKeyFile(account.keyFile);
     } catch {
-      await alertUser(ctx, "multikey", "Falha ao preparar o arquivo.");
+      await alertUser(ctx, "keypool", "Falha ao preparar o arquivo.");
       return;
     }
   }
 
   const written = await writeChanges(ctx, io, [
-    { file: paths.multikey, text: result.text },
+    { file: paths.keypool, text: result.text },
   ]);
   if (!written) return;
   notify(ctx, `Conta adicionada. ${RESTART_NOTICE}`, "success");
@@ -299,16 +299,16 @@ async function runRemoveAccount(
   const providerId = await chooseProvider(ctx, "Remover conta");
   if (providerId === null) return;
 
-  const current = io.readFile(paths.multikey) ?? "";
+  const current = io.readFile(paths.keypool) ?? "";
   const parsed = parseConfig(current);
   if (!parsed.ok) {
-    await alertUser(ctx, "multikey", "Configuração inválida.");
+    await alertUser(ctx, "keypool", "Configuração inválida.");
     return;
   }
   const providerConfig = parsed.value.providers?.[providerId];
   const accounts = providerConfig?.accounts;
   if (!Array.isArray(accounts) || accounts.length === 0) {
-    await alertUser(ctx, "multikey", "Nenhuma conta encontrada.");
+    await alertUser(ctx, "keypool", "Nenhuma conta encontrada.");
     return;
   }
 
@@ -321,7 +321,7 @@ async function runRemoveAccount(
     )
     .map((entry) => ({ title: entry.name, value: entry.name }));
   if (accountOptions.length === 0) {
-    await alertUser(ctx, "multikey", "Nenhuma conta encontrada.");
+    await alertUser(ctx, "keypool", "Nenhuma conta encontrada.");
     return;
   }
 
@@ -333,7 +333,7 @@ async function runRemoveAccount(
 
   const result = removeAccount(current, providerId, accountName);
   if (!result.ok) {
-    await alertUser(ctx, "multikey", "Não foi possível remover a conta.");
+    await alertUser(ctx, "keypool", "Não foi possível remover a conta.");
     return;
   }
 
@@ -342,7 +342,7 @@ async function runRemoveAccount(
   }
 
   const written = await writeChanges(ctx, io, [
-    { file: paths.multikey, text: result.text },
+    { file: paths.keypool, text: result.text },
   ]);
   if (!written) return;
   notify(ctx, `Conta removida. ${RESTART_NOTICE}`, "success");
@@ -460,7 +460,7 @@ async function runStatusFlow(
   io: TuiIo,
   paths: TuiPaths,
 ): Promise<void> {
-  const current = io.readFile(paths.multikey);
+  const current = io.readFile(paths.keypool);
   const logLines = io.tailLog(20).map((line) => redact(line));
   const logSection =
     logLines.length > 0
@@ -505,17 +505,17 @@ async function runUndoFlow(
   const target = await ctx.ui.dialog.select({
     title: "Desfazer",
     options: [
-      { title: "Configuração multikey", value: "multikey" },
+      { title: "Configuração keypool", value: "keypool" },
       { title: "Fallback de modelos", value: "fallback" },
     ],
   });
   if (target === undefined) return;
 
   let file: string;
-  if (target === "multikey") file = paths.multikey;
+  if (target === "keypool") file = paths.keypool;
   else if (target === "fallback") file = paths.fallback;
   else {
-    await alertUser(ctx, "multikey", "Opção inválida.");
+    await alertUser(ctx, "keypool", "Opção inválida.");
     return;
   }
 
@@ -529,7 +529,7 @@ async function runUndoFlow(
   try {
     restored = io.restoreLatest(file);
   } catch {
-    await alertUser(ctx, "multikey", "Falha ao restaurar o backup.");
+    await alertUser(ctx, "keypool", "Falha ao restaurar o backup.");
     return;
   }
   if (!restored) {
@@ -560,15 +560,15 @@ async function runAccountsMenu(
   }
 }
 
-/** Executa o menu principal do `/multikey` até o usuário sair ou cancelar. */
-export async function runMultikeyMenu(
+/** Executa o menu principal do `/keypool` até o usuário sair ou cancelar. */
+export async function runKeypoolMenu(
   ctx: TuiFlowContext,
   deps?: TuiFlowDeps,
 ): Promise<void> {
   const { io, paths } = resolveDeps(deps);
   while (true) {
     const action = await ctx.ui.dialog.select({
-      title: "Multikey",
+      title: "Keypool",
       options: [
         { title: "Contas e providers", value: "accounts" },
         { title: "Subagentes e fallback", value: "agents" },

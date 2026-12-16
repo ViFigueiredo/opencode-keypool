@@ -3,7 +3,7 @@ import { setupTui } from "./tui.ts";
 import type { TuiFlowContext } from "./tui-flows.ts";
 
 export default Plugin.define({
-  id: "opencode-multikey",
+  id: "opencode-keypool",
   setup(ctx) {
     setupTui(ctx as unknown as Parameters<typeof setupTui>[0] & TuiFlowContext);
   },

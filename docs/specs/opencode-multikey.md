@@ -1,4 +1,4 @@
-# opencode-multikey — SDD
+# opencode-keypool — SDD
 
 Status: rascunho para revisão · 2026-12-15 · alvo: OpenCode v2.4+ (API `@opencode/plugin` v2)
 
@@ -25,7 +25,7 @@ Não-objetivos: gateway/proxy próprio; contornar limites de provedores; armazen
 | Chaves em arquivos próprios (`chmod 600`) ou variável de ambiente, nunca no JSON | O diálogo `prompt` do TUI **não mascara** entrada (`DialogPromptOptions` só tem title/description/placeholder/value). Logo o TUI nunca recebe a chave digitada: pede o **caminho do arquivo** ou o **nome da env var**. |
 | Failover via `http.response` mutável | `SessionHttpResponse.response` é mutável: dá para devolver a resposta da conta B no lugar da 401/429 da A. Validado ao vivo (401 → B em ~0,5 s). |
 | Sticky por sessão (padrão) | Preserva o cache de prompt do provedor; troca só entre sessões ou em falha. Modo `requests:N` opcional. |
-| Config em `multikey.jsonc` próprio | Não mexe no `opencode.json` além do registro do plugin; leitura barata e a quente. |
+| Config em `keypool.jsonc` próprio | Não mexe no `opencode.json` além do registro do plugin; leitura barata e a quente. |
 | Fallback entre modelos via `opencode-fallback.jsonc` do runtime-fallback | Esse plugin já lê esse arquivo (`~/.config/opencode/opencode-fallback.jsonc`); o TUI só o gera. |
 
 ## 3. Arquitetura
@@ -36,13 +36,13 @@ OpenCode v2 ── hooks ──▶ server plugin (src/server)
   http.request   ─▶ reforça header; guarda cópia do pedido atrelada ao objeto Request (ver §11)
   http.response  ─▶ status de conta (401/402/403/429)? cooldown + refaz com a próxima conta
                     todas falharam → devolve a última resposta → runtime-fallback (modelo seguinte)
-TUI plugin (src/tui) ── fs ──▶ multikey.jsonc · opencode-fallback.jsonc · agents.<n>.model
+TUI plugin (src/tui) ── fs ──▶ keypool.jsonc · opencode-fallback.jsonc · agents.<n>.model
 ```
 
 Módulos puros (testáveis sem host): `picker` (round robin/sticky/cooldown), `failover`, `headers`, `config`
 (schema + validação), `redact`, `jsonc-edit` (escrita atômica preservando comentários).
 
-## 4. Esquema de `multikey.jsonc`
+## 4. Esquema de `keypool.jsonc`
 
 ```jsonc
 {
@@ -89,7 +89,7 @@ mantém user agent próprio e `x-opencode-session` estável (como o Go pede).
 
 ## 7. TUI (plugin `./tui`)
 
-Comandos de paleta/slash: `/multikey` abre o menu. Fluxos (todos com confirmação e diff antes de gravar):
+Comandos de paleta/slash: `/keypool` abre o menu. Fluxos (todos com confirmação e diff antes de gravar):
 
 1. **Provider/contas**: escolher provider (lista de `data.location.provider`), adicionar conta (nome + `keyFile`
    ou env var), testar (um `GET /models` sem corpo sensível), remover.
@@ -112,8 +112,8 @@ Integração (CI opcional/manual): host OpenCode v2 com provider mock local reto
 
 ## 9. Distribuição
 
-- Repo `opencode-multikey` (MIT), pacote npm com exports `.`(server), `./tui`, `./rpc` se necessário.
-- Instalação: `plugins: ["opencode-multikey"]` no `opencode.json` (ou via TUI `/multikey install`).
+- Repo `opencode-keypool` (MIT), pacote npm com exports `.`(server), `./tui`, `./rpc` se necessário.
+- Instalação: `plugins: ["opencode-keypool"]` no `opencode.json` (ou via TUI `/keypool install`).
 - CI: lint, typecheck, testes, `npm audit`, SAST; matriz com a versão mínima suportada do OpenCode.
 - **Publicação no GitHub/npm só após revisão do dono do repo.**
 
@@ -122,7 +122,7 @@ Integração (CI opcional/manual): host OpenCode v2 com provider mock local reto
 1. Hooks `http.*`/`model.request` são API do v2; podem mudar — declarar versão mínima e testar na CI.
 2. Compatibilidade do `http.response` mutável com respostas em streaming já iniciadas (o failover só age em
    status de erro, antes do corpo ser consumido) — cobrir em teste de integração.
-3. Recarga a quente do `opencode.json`/`multikey.jsonc`: o plugin relê `multikey.jsonc` por mtime; o `opencode.json`
+3. Recarga a quente do `opencode.json`/`keypool.jsonc`: o plugin relê `keypool.jsonc` por mtime; o `opencode.json`
    exige reinício.
 4. `credential.list()` no TUI pode expor `value` — o projeto **não** o chama.
 5. Termos dos provedores (ver §6) — decisão e texto finais do README são do dono do projeto.
@@ -140,7 +140,7 @@ Estes pontos corrigem ou refinam as seções acima:
 2. **Todas as contas em cooldown.** O plugin NÃO volta à chave de preenchimento do provider (inválida): reenvia pela
    última conta atribuída (o cooldown é estimativa; o retry nativo do host pode acertar quando a conta voltar). O
    `model.request` registra `no_account` e não inventa conta.
-3. **Camada de comandos do TUI precisa de `mode: "global"`.** Sem isso o `/multikey` fica no modo `base` e não aparece
+3. **Camada de comandos do TUI precisa de `mode: "global"`.** Sem isso o `/keypool` fica no modo `base` e não aparece
    no prompt ("No matching commands"). Também `palette: true`. A parte TUI do pacote é carregada automaticamente
    quando o pacote está em `plugins` do `opencode.json` e exporta `./tui` (não precisa de `cli.json`).
 4. **`opencode-runtime-fallback`:** o `retry_on_errors` padrão é `[429,500,502,503,504]`; para `401/402/403` das contas

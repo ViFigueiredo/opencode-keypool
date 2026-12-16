@@ -21,7 +21,7 @@ const realIo: ConfigStoreIo = {
 const READ_FAILURE = redact("Falha ao ler a configuração");
 
 /**
- * Lê o `multikey.jsonc` a quente, relendo somente quando o mtime muda.
+ * Lê o `keypool.jsonc` a quente, relendo somente quando o mtime muda.
  * Config inválida ou falha de leitura mantém a última configuração válida e
  * acumula mensagens sanitizadas em `errors()`.
  */
