@@ -163,8 +163,14 @@ desfazer são cobertos por testes unitários com um host falso, mas não foram c
 - O estado (cooldowns, sessão→conta) fica em memória e zera ao reiniciar.
 - A geração de título não é coberta pelo `opencode-runtime-fallback` (decisão dele); o título pode falhar enquanto a resposta funciona.
 - Editar pelo TUI um `multikey.jsonc` compacto em uma linha reformata as entradas vizinhas (os comentários são mantidos).
-- Se um plugin registrado pelo `opencode.json` parecer inerte depois de muitas recargas ao vivo, reinicie o serviço do
-  OpenCode (visto uma vez nos testes, não reproduzido).
+- O reenvio tem prazo de 30 s para receber os *headers* da resposta (um corpo em streaming lento nunca é cortado) e
+  respeita o cancelamento do host. Corpos acima de 16 MiB não são copiados e, por isso, não têm failover.
+- Permissões de arquivo: a checagem `0600` usa os bits POSIX; no Windows ela é ignorada – proteja o arquivo de chave com ACLs do NTFS.
+- A redação cobre formatos comuns de chave (`sk-`, `sk-ant-`, `oc_`, GitHub, AWS, Slack, Google `AIza`, JWT, xAI, Groq,
+  Hugging Face, Perplexity, `Bearer …`); é a última linha de defesa – o código evita logar chaves desde o início.
+- Reescrever o `opencode.json` **enquanto o servidor ainda está iniciando ou instalando outro plugin** pode deixar este
+  plugin inerte até reiniciar o serviço do OpenCode (visto nos testes quando duas recargas se sobrepuseram; não se
+  reproduz com o servidor ocioso – 8 edições seguidas de config funcionaram). Se o failover parar de acontecer, reinicie o OpenCode.
 
 ## Segurança
 

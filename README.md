@@ -165,8 +165,14 @@ real TUI. Not covered / known:
 - State (cooldowns, session→account) is in memory; it resets on restart.
 - Title generation is not covered by `opencode-runtime-fallback` (upstream design); a title can fail while the answer succeeds.
 - Editing an existing compact one-line `multikey.jsonc` through the TUI reformats nearby entries (comments are kept).
-- If a plugin registered through `opencode.json` seems inert after many live reloads, restart the OpenCode service
-  (seen once in testing, not reproduced).
+- The re-send has a 30 s deadline to receive the response *headers* (a slow streaming body is never cut) and honors the
+  host's cancellation. Request bodies above 16 MiB are not copied, so they get no failover.
+- File permissions: the `0600` check uses POSIX mode bits; on Windows it is skipped – protect the key file with NTFS ACLs.
+- Redaction covers common key formats (`sk-`, `sk-ant-`, `oc_`, GitHub, AWS, Slack, Google `AIza`, JWT, xAI, Groq,
+  Hugging Face, Perplexity, `Bearer …`); it is a last line of defense – the code avoids logging keys in the first place.
+- Rewriting `opencode.json` **while the server is still starting or installing another plugin** can leave this plugin
+  inert until the OpenCode service is restarted (seen in testing when two reloads overlapped; not reproducible once the
+  server was idle – 8 consecutive config edits were fine). If failover stops happening, restart OpenCode.
 
 ## Security
 

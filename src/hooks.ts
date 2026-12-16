@@ -19,7 +19,14 @@ export type HooksOptions = {
   readKey?: ReadKeyFn;
   log?: LogFn;
   fetch?: FetchFn;
+  /** Prazo para o reenvio devolver os headers (o streaming do corpo não é cortado). Padrão 30 s. */
+  resendTimeoutMs?: number;
+  /** Corpos acima disso (em bytes) não são copiados: sem cópia não há failover. Padrão 16 MiB. */
+  maxCopyBytes?: number;
 };
+
+const DEFAULT_RESEND_TIMEOUT_MS = 30_000;
+const DEFAULT_MAX_COPY_BYTES = 16 * 1024 * 1024;
 
 type RequestCopy = {
   url: string;
@@ -102,9 +109,15 @@ function applyAuthToRequestHeaders(
   for (const [name, value] of Object.entries(next)) request.headers.set(name, value);
 }
 
-async function captureRequest(request: Request): Promise<RequestCopy> {
+async function captureRequest(request: Request, maxBytes: number): Promise<RequestCopy> {
   const method = String(request.method ?? "GET").toUpperCase();
-  const body = method === "GET" || method === "HEAD" ? null : await request.clone().text();
+  let body: string | null = null;
+  if (method !== "GET" && method !== "HEAD") {
+    // Recusa cedo pelo Content-Length para nem carregar um corpo enorme na memória.
+    if (Number(request.headers.get("content-length")) > maxBytes) throw new Error("corpo acima do limite");
+    body = await request.clone().text();
+    if (Buffer.byteLength(body, "utf8") > maxBytes) throw new Error("corpo acima do limite");
+  }
   const headers = [...request.headers.entries()] as [string, string][];
   return { url: request.url, method, headers, body };
 }
@@ -129,6 +142,20 @@ export function createHooks(options: HooksOptions) {
 
   const logFn: LogFn = options.log ?? ((event) => logEvent(event));
   const fetchFn: FetchFn = options.fetch ?? ((url, init) => fetch(url, init));
+  const resendTimeoutMs = options.resendTimeoutMs ?? DEFAULT_RESEND_TIMEOUT_MS;
+  const maxCopyBytes = options.maxCopyBytes ?? DEFAULT_MAX_COPY_BYTES;
+
+  /** `fetch` com prazo só até os headers; o sinal do host também cancela o reenvio. */
+  async function fetchWithHeaderTimeout(url: string, init: RequestInit, hostSignal?: AbortSignal): Promise<Response> {
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), resendTimeoutMs);
+    const signal = hostSignal ? AbortSignal.any([hostSignal, timeout.signal]) : timeout.signal;
+    try {
+      return await fetchFn(url, { ...init, signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   const pickers = new Map<string, { signature: string; picker: Picker }>();
   // O host entrega o mesmo objeto Request em http.request e http.response; atrelar
@@ -212,12 +239,11 @@ export function createHooks(options: HooksOptions) {
           sessionID: sid,
           preset: resolved.provider.preset,
         });
-        const pending = fetchFn(copy.url, {
-          method: copy.method,
-          headers,
-          body: copy.body,
+        const pending = fetchWithHeaderTimeout(
+          copy.url,
+          { method: copy.method, headers, body: copy.body },
           signal,
-        });
+        );
         return Promise.resolve(pending).catch(() => null);
       } catch {
         return null;
@@ -271,7 +297,7 @@ export function createHooks(options: HooksOptions) {
         }
       }
       try {
-        const copy = await captureRequest(request as Request);
+        const copy = await captureRequest(request as Request, maxCopyBytes);
         pendingRequests.set(request as Request, { account: assigned, copy });
       } catch {
         /* sem cópia, sem reenvio na mesma chamada */

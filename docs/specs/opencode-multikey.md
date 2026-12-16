@@ -152,3 +152,11 @@ Estes pontos corrigem ou refinam as seções acima:
    repetiram. Mantido como limite conhecido no README.
 7. **Armadilha de teste:** `opencode run` lê o stdin; dentro de `docker exec -i … <<EOF` ele consome o resto do script.
    Use `</dev/null`.
+
+8. **Revisão de padrões/segurança (2026-12-16)** — aceitos e corrigidos com teste (`checks/hardening.check.ts`):
+   redação incompleta (vazavam Google `AIza`, JWT, xAI, Groq, Hugging Face, Perplexity; validada por teste empírico),
+   reenvio sem prazo (agora prazo de 30 s só até os headers + sinal do host), cópia de corpo sem limite (16 MiB, em bytes),
+   checagem `0600` no Windows (ignorada). **Recusado:** "race condition no picker" — o código é síncrono entre `await`s
+   e JavaScript é single-thread, então `pick`/`report` são atômicos; o problema real de concorrência (várias
+   requisições por sessão) era outro e já está tratado no item 1. **Adiado (baixo):** mensagem específica de erro
+   do config-store em falhas posteriores.

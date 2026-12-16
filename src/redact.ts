@@ -6,6 +6,12 @@ const SECRET_PATTERNS: RegExp[] = [
   /\bgh[pousr]_[A-Za-z0-9]+/gi,
   /\bAKIA[0-9A-Z]{16}\b/g,
   /\bxox[baprs]-[A-Za-z0-9-]+/gi,
+  /\bAIza[0-9A-Za-z_-]{30,}/g, // Google
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, // JWT
+  /\bxai-[A-Za-z0-9]{20,}/gi, // xAI
+  /\bgsk_[A-Za-z0-9]{20,}/g, // Groq
+  /\bhf_[A-Za-z0-9]{20,}/g, // Hugging Face
+  /\bpplx-[A-Za-z0-9]{20,}/g, // Perplexity
 ];
 
 export const REDACTED = "<omitido>";

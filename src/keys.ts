@@ -13,6 +13,8 @@ export type KeyIo = {
   statMode: (filePath: string) => number;
   env: Record<string, string | undefined>;
   home: string;
+  /** Padrão: `process.platform`. No Windows os bits de permissão POSIX não se aplicam. */
+  platform?: string;
 };
 
 export type KeyResult = {
@@ -39,9 +41,10 @@ export function readKey(account: KeyAccount, io: KeyIo = realIo): KeyResult {
     if (account.keyFile.length === 0) return { key: null, problem: "missing" };
     const filePath = expandHome(account.keyFile, io.home);
     try {
-      const mode = io.statMode(filePath);
-      // Qualquer permissão de grupo/outros descarta a chave.
-      if ((mode & 0o077) !== 0) return { key: null, problem: "insecure-permissions" };
+      // Qualquer permissão de grupo/outros descarta a chave (só faz sentido em POSIX).
+      if ((io.platform ?? process.platform) !== "win32" && (io.statMode(filePath) & 0o077) !== 0) {
+        return { key: null, problem: "insecure-permissions" };
+      }
       const key = io.read(filePath).trim();
       return key.length > 0 ? { key } : { key: null, problem: "empty" };
     } catch {
