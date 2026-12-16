@@ -5,11 +5,36 @@
   "license": "MIT",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=22.6" },
+  "main": "./src/plugin.ts",
+  "exports": {
+    ".": "./src/plugin.ts"
+  },
+  "files": [
+    "src",
+    "LICENSE",
+    "README.md"
+  ],
+  "keywords": [
+    "opencode",
+    "plugin",
+    "failover",
+    "multi-key"
+  ],
+  "engines": {
+    "node": ">=22.6"
+  },
   "scripts": {
     "test": "node --test checks/*.check.ts"
   },
   "dependencies": {
     "jsonc-parser": "^3.3.1"
+  },
+  "peerDependencies": {
+    "@opencode/plugin": ">=2.4.0"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": false
+    }
   }
 }
