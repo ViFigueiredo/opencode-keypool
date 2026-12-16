@@ -54,7 +54,7 @@ Add the package to your `opencode.json` (this also loads the `/keypool` TUI part
 ```
 
 or let OpenCode do it for you: `opencode plugin add opencode-keypool` (npm) or
-`opencode plugin add git+https://github.com/OWNER/opencode-keypool.git` (Git; replace `OWNER`). `plugin add` only
+`opencode plugin add git+https://github.com/ViFigueiredo/opencode-keypool.git` (Git; replace `ViFigueiredo`). `plugin add` only
 accepts an npm package name or a Git specifier – not a local folder or tarball. From a local checkout, put the
 absolute path in `plugins` (`"package": "/path/to/opencode-keypool"`).
 

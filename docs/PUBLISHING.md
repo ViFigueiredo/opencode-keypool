@@ -10,7 +10,7 @@ passos (b) e (e). Nada disso foi publicado ainda; não há remoto configurado.
 > workflow que roda na tag é o do commit tagueado (corrigir o pipeline em
 > `develop` não conserta uma tag já publicada).
 
-## (a) Criar o repositório vazio no GitHub — AÇÃO DO DONO
+## (a) Criar o repositório vazio no GitHub — AÇÃO DO ViFigueiredo
 
 A partir do checkout principal (não de uma worktree), com o branch `main`
 contendo o código já revisado:
@@ -18,13 +18,13 @@ contendo o código já revisado:
 ```sh
 cd /caminho/do/checkout/opencode-keypool
 git remote -v   # deve estar vazio; se não, pule a criação
-gh repo create <usuario>/opencode-keypool --public --source=. --remote=origin
+gh repo create ViFigueiredo/opencode-keypool --public --source=. --remote=origin
 git push -u origin main
 # se usar develop:
 git push -u origin develop
 ```
 
-`<usuario>` é o seu usuário/organização no GitHub — substitua em todos os
+`ViFigueiredo` é o seu usuário/organização no GitHub — substitua em todos os
 comandos abaixo.
 
 ## (b) Preencher metadados e remover `"private": true`
@@ -37,11 +37,11 @@ Edite `package.json`:
 ```json
 "repository": {
   "type": "git",
-  "url": "https://github.com/<usuario>/opencode-keypool.git"
+  "url": "https://github.com/ViFigueiredo/opencode-keypool.git"
 },
-"homepage": "https://github.com/<usuario>/opencode-keypool#readme",
+"homepage": "https://github.com/ViFigueiredo/opencode-keypool#readme",
 "bugs": {
-  "url": "https://github.com/<usuario>/opencode-keypool/issues"
+  "url": "https://github.com/ViFigueiredo/opencode-keypool/issues"
 },
 ```
 
@@ -63,14 +63,14 @@ npm run pack:check
 Private vulnerability reporting (usado pelo `SECURITY.md`):
 
 ```sh
-gh api -X PUT repos/<usuario>/opencode-keypool/private-vulnerability-reporting
+gh api -X PUT repos/ViFigueiredo/opencode-keypool/private-vulnerability-reporting
 ```
 
 Branch protection em `main` (exija PR + checks da CI; substitua os nomes dos
 checks se necessário — eles aparecem após o primeiro run da CI):
 
 ```sh
-gh api -X PUT repos/<usuario>/opencode-keypool/branches/main/protection \
+gh api -X PUT repos/ViFigueiredo/opencode-keypool/branches/main/protection \
   -H "Accept: application/vnd.github+json" \
   -F "required_status_checks[strict]=true" \
   -F "required_status_checks[contexts][]=Node 22.x / test + audit + pack check" \
@@ -90,7 +90,7 @@ gh api -X PUT repos/<usuario>/opencode-keypool/branches/main/protection \
 2. Cadastre no repositório:
 
 ```sh
-gh secret set NPM_TOKEN --repo <usuario>/opencode-keypool
+gh secret set NPM_TOKEN --repo ViFigueiredo/opencode-keypool
 # cole o token quando solicitado (não passe o valor na linha de comando)
 ```
 
@@ -105,7 +105,7 @@ Depois do merge em `main` com `package.json` já sem `"private"` e na versão
 git checkout main && git pull
 git tag -a v0.1.0 -m "opencode-keypool v0.1.0"
 git push origin v0.1.0
-gh release create v0.1.0 --repo <usuario>/opencode-keypool --generate-notes --title "v0.1.0"
+gh release create v0.1.0 --repo ViFigueiredo/opencode-keypool --generate-notes --title "v0.1.0"
 ```
 
 Publicar a release dispara o workflow `publish.yml` (`on: release: published`),
@@ -121,7 +121,7 @@ npm audit signatures
 ```
 
 Confira também a página do pacote em `https://www.npmjs.com/package/opencode-keypool`:
-deve exibir o selo **Provenance** apontando para `github.com/<usuario>/opencode-keypool`
+deve exibir o selo **Provenance** apontando para `github.com/ViFigueiredo/opencode-keypool`
 e o workflow `publish.yml`. Se o selo não aparecer, a release saiu sem provenance —
 não reutilize a tag: publique `0.1.1`.
 
@@ -131,7 +131,7 @@ Em um ambiente de teste (perfil/checkout descartável do OpenCode v2+):
 
 ```sh
 opencode plugin add opencode-keypool
-opencode plugin add github:<usuario>/opencode-keypool
+opencode plugin add github:ViFigueiredo/opencode-keypool
 ```
 
 Verifique em cada caso que o plugin aparece registrado e que `/keypool` abre a

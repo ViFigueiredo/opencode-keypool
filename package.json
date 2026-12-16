@@ -4,7 +4,6 @@
   "description": "Multi-key/multi-account redundancy and a config TUI for OpenCode v2+",
   "license": "MIT",
   "type": "module",
-  "private": true,
   "main": "./src/plugin.ts",
   "exports": {
     ".": "./src/plugin.ts",
@@ -48,5 +47,13 @@
   "devDependencies": {
     "@types/node": "^22.20.8",
     "typescript": "^5.9.3"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ViFigueiredo/opencode-keypool.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ViFigueiredo/opencode-keypool/issues"
+  },
+  "homepage": "https://github.com/ViFigueiredo/opencode-keypool#readme"
 }
