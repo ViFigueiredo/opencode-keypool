@@ -44,10 +44,13 @@ Add the package to your `opencode.json` (this also loads the `/multikey` TUI par
 }
 ```
 
-or `opencode plugin add opencode-multikey`. From a local checkout use the absolute path:
-`"package": "/path/to/opencode-multikey"`.
+or let OpenCode do it for you: `opencode plugin add opencode-multikey` (npm) or
+`opencode plugin add git+https://github.com/OWNER/opencode-multikey.git` (Git; replace `OWNER`). `plugin add` only
+accepts an npm package name or a Git specifier – not a local folder or tarball. From a local checkout, put the
+absolute path in `plugins` (`"package": "/path/to/opencode-multikey"`).
 
-**Restart OpenCode** after changing the `plugins` list.
+**Restart OpenCode** after changing the `plugins` list. When updating a plugin installed from Git, OpenCode reuses its
+cache: run `opencode plugin remove <spec>`, delete its folder under `~/.cache/opencode/npm/`, then add it again.
 
 ## Quick start (OpenCode Go with two accounts)
 
@@ -101,14 +104,15 @@ or `opencode plugin add opencode-multikey`. From a local checkout use the absolu
 | `version` | root | – | Must be `1`. |
 | `providers.<id>` | root | – | `<id>` is the provider id from `opencode.json`. Providers not listed are untouched. |
 | `accounts[].name` | provider | – | Unique, `[A-Za-z0-9_-]+`. Shown in logs/TUI. |
-| `accounts[].keyFile` / `.env` | provider | – | **Exactly one** of them. `keyFile` must be mode `0600` (group/other-readable files are refused). `~` is expanded. |
+| `accounts[].keyFile` / `.env` | provider | – | **Exactly one** of them. `keyFile` must be an **absolute path or start with `~/`** (relative paths are refused – they would depend on where OpenCode was started), must not contain a `.git` segment, and must be mode `0600` (group/other-readable files are refused). |
 | `preset` | provider | none | `"opencode-go"`: adds `x-opencode-session` + a dedicated `User-Agent`. |
 | `auth` | provider | `{header:"Authorization",scheme:"Bearer"}` | e.g. `{ "header": "x-api-key" }` (no scheme → raw key). |
 | `sticky` | provider/root | `"session"` | `"session"` or `{ "requests": N }` (rotate after N requests). |
 | `failoverStatuses` | provider/root | `[401,402,403,429]` | HTTP statuses that trigger failover. |
 | `cooldownMs` | provider/root | `{ "429": 120000, "auth": 3600000 }` | Cooldown per failure type. |
 
-The file is re-read when it changes (by mtime); an invalid edit keeps the last valid config and reports errors in `/multikey → Status`.
+The file is re-read when it changes (by mtime); an invalid edit keeps the last valid config. Validation errors are **never silent**:
+they are written once to the log as a `config_invalid` event (messages only – no keys) and shown in `/multikey → Status`.
 Options: `MULTIKEY_OFF=1` (environment of the OpenCode server) disables the plugin.
 
 ## How failover works
@@ -157,10 +161,11 @@ The UI text is currently in Portuguese (pt-BR).
 Verified against OpenCode 2.4.2 in a clean container with a mock OpenAI-compatible server: failover `A(429) → B`,
 both accounts failing, concurrent requests in one session, the chain `bad(401) → a(429) → other model`, config
 churn, and the real `/multikey` menu and **add-account** flow (diff, confirmation, `0600` key file, dated backup).
-The remove / subagents / status / undo flows are covered by unit tests with a fake host but were not driven in a
-real TUI. Not covered / known:
+The **Status** screen was driven in a real TUI too. The remove / subagents / undo flows are covered by unit tests with a
+fake host but were not driven in a real TUI. Not covered / known:
 
 - Only 2.4.2 was tested; the HTTP hooks are experimental upstream.
+- If failover never happens, look at `~/.local/share/opencode/telemetry/multikey.jsonl`: a `config_invalid` line tells you why.
 - Config and `plugins` changes need an OpenCode restart (the config file itself is re-read live).
 - State (cooldowns, session→account) is in memory; it resets on restart.
 - Title generation is not covered by `opencode-runtime-fallback` (upstream design); a title can fail while the answer succeeds.
@@ -170,9 +175,6 @@ real TUI. Not covered / known:
 - File permissions: the `0600` check uses POSIX mode bits; on Windows it is skipped – protect the key file with NTFS ACLs.
 - Redaction covers common key formats (`sk-`, `sk-ant-`, `oc_`, GitHub, AWS, Slack, Google `AIza`, JWT, xAI, Groq,
   Hugging Face, Perplexity, `Bearer …`); it is a last line of defense – the code avoids logging keys in the first place.
-- Rewriting `opencode.json` **while the server is still starting or installing another plugin** can leave this plugin
-  inert until the OpenCode service is restarted (seen in testing when two reloads overlapped; not reproducible once the
-  server was idle – 8 consecutive config edits were fine). If failover stops happening, restart OpenCode.
 
 ## Security
 

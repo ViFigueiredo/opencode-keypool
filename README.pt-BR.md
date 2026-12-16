@@ -44,10 +44,13 @@ Adicione o pacote ao `opencode.json` (isso também carrega a parte TUI `/multike
 }
 ```
 
-ou `opencode plugin add opencode-multikey`. A partir de um checkout local use o caminho absoluto:
-`"package": "/caminho/para/opencode-multikey"`.
+ou deixe o OpenCode fazer isso: `opencode plugin add opencode-multikey` (npm) ou
+`opencode plugin add git+https://github.com/DONO/opencode-multikey.git` (Git; troque `DONO`). O `plugin add` só aceita
+nome de pacote npm ou especificador Git – não aceita pasta local nem tarball. A partir de um checkout local, ponha o
+caminho absoluto em `plugins` (`"package": "/caminho/para/opencode-multikey"`).
 
-**Reinicie o OpenCode** depois de alterar a lista `plugins`.
+**Reinicie o OpenCode** depois de alterar a lista `plugins`. Ao atualizar um plugin instalado por Git, o OpenCode
+reaproveita o cache: rode `opencode plugin remove <spec>`, apague a pasta dele em `~/.cache/opencode/npm/` e adicione de novo.
 
 ## Início rápido (OpenCode Go com duas contas)
 
@@ -101,15 +104,16 @@ ou `opencode plugin add opencode-multikey`. A partir de um checkout local use o 
 | `version` | raiz | – | Deve ser `1`. |
 | `providers.<id>` | raiz | – | `<id>` é o id do provider no `opencode.json`. Providers não listados não são tocados. |
 | `accounts[].name` | provider | – | Único, `[A-Za-z0-9_-]+`. Aparece em logs/TUI. |
-| `accounts[].keyFile` / `.env` | provider | – | **Exatamente um** dos dois. `keyFile` precisa ter modo `0600` (arquivo legível por grupo/outros é recusado). `~` é expandido. |
+| `accounts[].keyFile` / `.env` | provider | – | **Exatamente um** dos dois. `keyFile` deve ser **caminho absoluto ou começar com `~/`** (relativo é recusado – dependeria de onde o OpenCode foi iniciado), sem segmento `.git`, e com modo `0600` (arquivo legível por grupo/outros é recusado). |
 | `preset` | provider | nenhum | `"opencode-go"`: adiciona `x-opencode-session` + `User-Agent` próprio. |
 | `auth` | provider | `{header:"Authorization",scheme:"Bearer"}` | ex.: `{ "header": "x-api-key" }` (sem scheme → chave pura). |
 | `sticky` | provider/raiz | `"session"` | `"session"` ou `{ "requests": N }` (troca após N requisições). |
 | `failoverStatuses` | provider/raiz | `[401,402,403,429]` | Status HTTP que disparam o failover. |
 | `cooldownMs` | provider/raiz | `{ "429": 120000, "auth": 3600000 }` | Cooldown por tipo de falha. |
 
-O arquivo é relido quando muda (pela data de modificação); uma edição inválida mantém a última config válida e mostra os
-erros em `/multikey → Estado`. Opção: `MULTIKEY_OFF=1` (no ambiente do servidor do OpenCode) desliga o plugin.
+O arquivo é relido quando muda (pela data de modificação); uma edição inválida mantém a última config válida. Os erros de
+validação **nunca são silenciosos**: vão uma vez para o log como evento `config_invalid` (só mensagens – nunca chaves) e
+aparecem em `/multikey → Estado`. Opção: `MULTIKEY_OFF=1` (no ambiente do servidor do OpenCode) desliga o plugin.
 
 ## Como o failover funciona
 
@@ -155,10 +159,12 @@ datado é feito antes, e **Desfazer** o restaura.
 Verificado no OpenCode 2.4.2 em um container limpo com um servidor falso compatível com OpenAI: failover
 `A(429) → B`, as duas contas falhando, requisições simultâneas na mesma sessão, a cadeia
 `bad(401) → a(429) → outro modelo`, mudanças repetidas de config, e o menu `/multikey` real com o fluxo de **adicionar
-conta** (diff, confirmação, arquivo de chave `0600`, backup datado). Os fluxos de remover / subagentes / estado /
-desfazer são cobertos por testes unitários com um host falso, mas não foram conduzidos em um TUI real. Limites:
+conta** (diff, confirmação, arquivo de chave `0600`, backup datado). A tela de **Estado** também foi
+conduzida em um TUI real. Os fluxos de remover / subagentes / desfazer são cobertos por testes unitários com um host
+falso, mas não foram conduzidos em um TUI real. Limites:
 
 - Só a 2.4.2 foi testada; os hooks HTTP são experimentais no OpenCode.
+- Se o failover nunca acontece, olhe `~/.local/share/opencode/telemetry/multikey.jsonl`: uma linha `config_invalid` diz o motivo.
 - Mudanças de config/`plugins` exigem reiniciar o OpenCode (o próprio arquivo de config é relido ao vivo).
 - O estado (cooldowns, sessão→conta) fica em memória e zera ao reiniciar.
 - A geração de título não é coberta pelo `opencode-runtime-fallback` (decisão dele); o título pode falhar enquanto a resposta funciona.
@@ -168,9 +174,6 @@ desfazer são cobertos por testes unitários com um host falso, mas não foram c
 - Permissões de arquivo: a checagem `0600` usa os bits POSIX; no Windows ela é ignorada – proteja o arquivo de chave com ACLs do NTFS.
 - A redação cobre formatos comuns de chave (`sk-`, `sk-ant-`, `oc_`, GitHub, AWS, Slack, Google `AIza`, JWT, xAI, Groq,
   Hugging Face, Perplexity, `Bearer …`); é a última linha de defesa – o código evita logar chaves desde o início.
-- Reescrever o `opencode.json` **enquanto o servidor ainda está iniciando ou instalando outro plugin** pode deixar este
-  plugin inerte até reiniciar o serviço do OpenCode (visto nos testes quando duas recargas se sobrepuseram; não se
-  reproduz com o servidor ocioso – 8 edições seguidas de config funcionaram). Se o failover parar de acontecer, reinicie o OpenCode.
 
 ## Segurança
 

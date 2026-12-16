@@ -160,3 +160,13 @@ Estes pontos corrigem ou refinam as seções acima:
    e JavaScript é single-thread, então `pick`/`report` são atômicos; o problema real de concorrência (várias
    requisições por sessão) era outro e já está tratado no item 1. **Adiado (baixo):** mensagem específica de erro
    do config-store em falhas posteriores.
+9. **`keyFile` e o `process.cwd()` (achado na instalação limpa).** A validação recusava qualquer `keyFile` dentro do
+   cwd do processo. O cwd do servidor do OpenCode depende de quem o iniciou; com cwd = home, todas as chaves em
+   `~/.config/opencode/secrets` viravam "inseguras" e o plugin ficava INERTE EM SILÊNCIO. Era a causa dos episódios
+   intermitentes de "plugin inerte" (e não uma corrida de recarga, como supus antes). Agora: `keyFile` absoluto ou
+   `~/`, sem `.git`, nunca relativo (dependeria do cwd); a validade da config não depende de onde o processo roda.
+   Config inválida deixa um evento `config_invalid` no log (uma vez por conjunto de erros). Também: o `server.ts`
+   precisa repassar `errors()` do store aos hooks, e os hooks precisam chamar `get()` antes de `errors()`.
+10. **Instalação:** `opencode plugin add` aceita pacote npm ou Git (testado `git+file://`), nunca pasta/tarball local;
+    para Git o OpenCode instala em `~/.cache/opencode/npm/git-*/…/node_modules/<pacote>` e reaproveita o cache em
+    reinstalações. Um plugin com erro de sintaxe falha em silêncio (só aparece "loading plugin" no log).
