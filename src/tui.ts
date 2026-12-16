@@ -7,11 +7,12 @@ const COMMAND_GROUP = "Multikey";
 type TuiSetupContext = TuiFlowContext & {
   keymap?: {
     /** Tipo real do host: recebe uma factory pura de camada e não devolve nada. */
-    layer(factory: () => { commands: ReadonlyArray<KeymapCommandSpec> }): void;
+    layer(factory: () => { mode: string; commands: ReadonlyArray<KeymapCommandSpec> }): void;
   };
 };
 
 type KeymapCommandSpec = {
+  palette: true;
   id: string;
   title: string;
   group: string;
@@ -26,11 +27,14 @@ export function setupTui(ctx: TuiSetupContext, deps?: TuiFlowDeps): void {
     await runMultikeyMenu(ctx, deps);
   };
   ctx.keymap.layer(() => ({
+    // Sem `mode: "global"` a camada fica no modo `base` e o comando não aparece no prompt.
+    mode: "global",
     commands: [
       {
         id: "multikey.open",
         title: COMMAND_TITLE,
         group: COMMAND_GROUP,
+        palette: true,
         slash: { name: COMMAND_NAME },
         run,
       },

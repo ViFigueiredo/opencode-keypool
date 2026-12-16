@@ -63,3 +63,14 @@ test("chamar setupTui duas vezes em contextos distintos nao compartilha estado",
   assert.ok(h1.calls.some((c) => c.kind === "select"));
   assert.strictEqual(h2.calls.length, 0, "o run do primeiro nao pode tocar o ctx do segundo");
 });
+
+// Achado no teste de integracao REAL (OpenCode 2.4.2, tmux): sem `mode: "global"` a camada fica no modo
+// `base` e o /multikey nao aparece na lista de slash ("No matching commands"). Documentado em
+// https://opencode.ai/docs/build/plugins/cli (exemplo de `keymap.layer`) e em KeymapLayer.mode.
+test("a camada do /multikey e global (senao o comando nao aparece no prompt) e entra na paleta", () => {
+  const k = fakeKeymap();
+  setupTui({ keymap: k.keymap } as any);
+  const layer = k.factories[0]!() as any;
+  assert.strictEqual(layer.mode, "global");
+  assert.strictEqual(layer.commands[0].palette, true);
+});
