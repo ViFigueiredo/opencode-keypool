@@ -1,10 +1,11 @@
 import os from "node:os";
 import path from "node:path";
-import { parse } from "jsonc-parser";
+import { parse, type ParseError } from "jsonc-parser";
 import { containsSecret } from "./redact.ts";
 import { PRESETS } from "./headers.ts";
+import type { Config, ProviderConfig, AccountConfig } from "./types.ts";
 
-export type ConfigSuccess = { ok: true; value: Record<string, any> };
+export type ConfigSuccess = { ok: true; value: Config };
 export type ConfigFailure = { ok: false; errors: string[] };
 export type ConfigResult = ConfigSuccess | ConfigFailure;
 
@@ -175,7 +176,7 @@ function validateProvider(
 export function parseConfig(jsonc: string): ConfigResult {
   let parsed: unknown;
   try {
-    const parseErrors: unknown[] = [];
+    const parseErrors: ParseError[] = [];
     parsed = parse(jsonc, parseErrors, {
       allowTrailingComma: true,
       allowEmptyContent: false,
@@ -210,5 +211,5 @@ export function parseConfig(jsonc: string): ConfigResult {
   if (parsed.cooldownMs !== undefined) validateCooldownMs(parsed.cooldownMs, errors);
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, value: parsed };
+  return { ok: true, value: parsed as unknown as Config };
 }

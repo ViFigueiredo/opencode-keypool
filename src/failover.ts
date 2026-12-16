@@ -58,6 +58,6 @@ export async function failover(options: FailoverOptions): Promise<Response> {
     if (response.ok) return response;
   }
 
-  emit({ ev: "exhausted", from, status: response.status });
+  emit({ ev: "exhausted", from: from ?? "", status: response.status });
   return response;
 }

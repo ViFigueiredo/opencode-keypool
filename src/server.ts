@@ -1,7 +1,8 @@
 import os from "node:os";
 import path from "node:path";
-import { createConfigStore } from "./config-store.ts";
+import { createConfigStore, type ConfigStore } from "./config-store.ts";
 import { createHooks } from "./hooks.ts";
+import type { HostEvent } from "./types.ts";
 
 export function defaultConfigPath(homeDir?: string): string {
   const home = homeDir || os.homedir();
@@ -10,12 +11,23 @@ export function defaultConfigPath(homeDir?: string): string {
 
 export type ServerDeps = {
   env?: Record<string, string | undefined>;
-  createStore?: typeof createConfigStore;
+  createStore?: (filePath: string) => ConfigStore;
   createHooks?: typeof createHooks;
   home?: string;
 };
 
-export async function setupServer(ctx: any, deps: ServerDeps = {}): Promise<void> {
+type HostSession = {
+  hook: (name: string, cb: (event: HostEvent) => Promise<void>) => Promise<void>;
+};
+
+type HostContext = {
+  session?: HostSession;
+  options?: {
+    configFile?: string;
+  };
+};
+
+export async function setupServer(ctx: HostContext, deps: ServerDeps = {}): Promise<void> {
   const session = ctx?.session;
   if (!session || typeof session.hook !== "function") return;
 
@@ -34,7 +46,7 @@ export async function setupServer(ctx: any, deps: ServerDeps = {}): Promise<void
 
   const filePath = configFile || defaultConfigPath(deps.home);
 
-  let store: any;
+  let store: ConfigStore;
   try {
     const storeFactory = deps.createStore ?? createConfigStore;
     store = storeFactory(filePath);
@@ -69,7 +81,7 @@ export async function setupServer(ctx: any, deps: ServerDeps = {}): Promise<void
   }
 
   try {
-    await session.hook("model.request", async (e: any) => {
+    await session.hook("model.request", async (e: HostEvent) => {
       try {
         await hooks.modelRequest(e);
       } catch {
@@ -77,7 +89,7 @@ export async function setupServer(ctx: any, deps: ServerDeps = {}): Promise<void
       }
     });
 
-    await session.hook("http.request", async (e: any) => {
+    await session.hook("http.request", async (e: HostEvent) => {
       try {
         await hooks.httpRequest(e);
       } catch {
@@ -85,7 +97,7 @@ export async function setupServer(ctx: any, deps: ServerDeps = {}): Promise<void
       }
     });
 
-    await session.hook("http.response", async (e: any) => {
+    await session.hook("http.response", async (e: HostEvent) => {
       try {
         await hooks.httpResponse(e);
       } catch {

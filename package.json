@@ -31,7 +31,8 @@
   },
   "scripts": {
     "test": "node --test checks/*.check.ts",
-    "pack:check": "npm pack --dry-run"
+    "pack:check": "npm pack --dry-run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "jsonc-parser": "^3.3.1"
@@ -43,5 +44,9 @@
     "@opencode/plugin": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
   }
 }

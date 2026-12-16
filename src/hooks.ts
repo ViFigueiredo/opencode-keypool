@@ -3,11 +3,11 @@ import { applyAuth } from "./headers.ts";
 import { readKey as readAccountKey } from "./keys.ts";
 import { logEvent } from "./log.ts";
 import { createPicker, MAX_SESSIONS } from "./picker.ts";
+import type { Config, ProviderConfig, AccountConfig, HostEvent, SessionModelRequest, HttpRequest, HttpResponse } from "./types.ts";
 
-type ProviderConfig = Record<string, any>;
 type ResolvedProvider = {
   providerID: string;
-  config: ProviderConfig;
+  config: Config;
   provider: ProviderConfig;
 };
 type ReadKeyFn = (providerID: string, account: string) => string | null;
@@ -15,7 +15,7 @@ type LogFn = (event: Record<string, unknown>) => void;
 type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
 
 export type HooksOptions = {
-  store: { get: () => Record<string, any> | null | undefined };
+  store: { get: () => Config | null | undefined };
   readKey?: ReadKeyFn;
   log?: LogFn;
   fetch?: FetchFn;
@@ -44,19 +44,19 @@ function setBounded<V>(map: Map<string, V>, key: string, value: V): void {
   }
 }
 
-function sessionIdOf(event: any): string | null {
+function sessionIdOf(event: HostEvent): string | null {
   const id = event?.sessionID;
   if (id === undefined || id === null) return null;
   return String(id);
 }
 
 function findProvider(
-  config: Record<string, any> | null | undefined,
+  config: Config | null | undefined,
   providerID: string,
 ): ProviderConfig | null {
   const providers = config?.providers;
   if (!providers || typeof providers !== "object" || Array.isArray(providers)) return null;
-  const provider = providers[providerID];
+  const provider = (providers as Record<string, ProviderConfig>)[providerID];
   return provider && typeof provider === "object" && !Array.isArray(provider)
     ? provider
     : null;
@@ -68,12 +68,12 @@ function replaceHeaders(target: Record<string, string>, next: Record<string, str
 }
 
 function applyAuthToEventHeaders(
-  event: any,
+  event: HostEvent,
   provider: ProviderConfig,
   key: string,
   sid: string,
 ): void {
-  const headers = event?.headers;
+  const headers = (event as any)?.headers;
   if (!headers || typeof headers !== "object") return;
   const next = applyAuth(headers, {
     key,
@@ -165,8 +165,8 @@ export function createHooks(options: HooksOptions) {
     return { providerID, config, provider };
   }
 
-  function resolveForEvent(event: any, sid: string): ResolvedProvider | null {
-    const named = event?.model?.providerID;
+  function resolveForEvent(event: HostEvent, sid: string): ResolvedProvider | null {
+    const named = (event as SessionModelRequest)?.model?.providerID;
     if (typeof named === "string") return configForProviderID(named);
     const active = sessionProviders.get(sid);
     return active ? configForProviderID(active) : null;
@@ -176,7 +176,7 @@ export function createHooks(options: HooksOptions) {
     const { providerID, config, provider } = resolved;
     const accounts = Array.isArray(provider.accounts) ? provider.accounts : [];
     const names = accounts
-      .map((account: any) => account?.name)
+      .map((account) => account?.name)
       .filter((name: unknown): name is string => typeof name === "string");
     const sticky = provider.sticky ?? config.sticky;
     const failoverStatuses = provider.failoverStatuses ?? config.failoverStatuses;
@@ -225,11 +225,11 @@ export function createHooks(options: HooksOptions) {
     };
   }
 
-  async function modelRequest(event: any): Promise<void> {
+  async function modelRequest(event: HostEvent): Promise<void> {
     try {
       const sid = sessionIdOf(event);
       if (!sid) return;
-      const resolved = configForProviderID(event?.model?.providerID);
+      const resolved = configForProviderID((event as SessionModelRequest)?.model?.providerID);
       if (!resolved) return;
       setBounded(sessionProviders, sid, resolved.providerID);
 
@@ -251,13 +251,13 @@ export function createHooks(options: HooksOptions) {
     }
   }
 
-  async function httpRequest(event: any): Promise<void> {
+  async function httpRequest(event: HostEvent): Promise<void> {
     try {
       const sid = sessionIdOf(event);
       if (!sid) return;
       const resolved = resolveForEvent(event, sid);
       if (!resolved) return;
-      const request = event?.request;
+      const request = (event as HttpRequest)?.request;
       if (!request) return;
 
       const picker = pickerFor(resolved);
@@ -265,14 +265,14 @@ export function createHooks(options: HooksOptions) {
       const key = assigned ? getKey(resolved.providerID, assigned) : null;
       if (assigned && key) {
         try {
-          applyAuthToRequestHeaders(request, resolved.provider, key, sid);
+          applyAuthToRequestHeaders(request as Request, resolved.provider, key, sid);
         } catch {
           /* Request imutável: mantém o header já aplicado em model.request */
         }
       }
       try {
-        const copy = await captureRequest(request);
-        pendingRequests.set(request, { account: assigned, copy });
+        const copy = await captureRequest(request as Request);
+        pendingRequests.set(request as Request, { account: assigned, copy });
       } catch {
         /* sem cópia, sem reenvio na mesma chamada */
       }
@@ -281,23 +281,23 @@ export function createHooks(options: HooksOptions) {
     }
   }
 
-  async function httpResponse(event: any): Promise<void> {
+  async function httpResponse(event: HostEvent): Promise<void> {
     try {
       const sid = sessionIdOf(event);
       if (!sid) return;
-      const original: Response | undefined = event?.response;
+      const original: Response | undefined = (event as any)?.response;
       if (!original) return;
-      const request = event?.request;
+      const request = (event as HttpRequest)?.request;
       const pending =
-        request && typeof request === "object" ? pendingRequests.get(request) : undefined;
+        request && typeof request === "object" ? pendingRequests.get(request as Request) : undefined;
       if (!pending) return;
-      pendingRequests.delete(request);
+      pendingRequests.delete(request as Request);
       const resolved = resolveForEvent(event, sid);
       if (!resolved) return;
 
       const picker = pickerFor(resolved);
-      const send = makeResend(resolved, pending.copy, sid, request?.signal);
-      event.response = await failover({
+      const send = makeResend(resolved, pending.copy, sid, (request as any)?.signal);
+      (event as any).response = await failover({
         picker,
         sessionID: sid,
         from: pending.account ?? undefined,

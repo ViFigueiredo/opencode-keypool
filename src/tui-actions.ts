@@ -5,6 +5,7 @@ import {
   findNodeAtLocation,
   parse as parseJsonc,
   parseTree,
+  type ParseError,
 } from "jsonc-parser";
 import { parseConfig } from "./config.ts";
 import { PRESETS } from "./headers.ts";
@@ -64,7 +65,7 @@ function finalizeConfig(edited: string): ActionResult {
 function parseJsoncValue(
   text: string,
 ): { ok: true; value: unknown } | { ok: false } {
-  const errors: unknown[] = [];
+  const errors: ParseError[] = [];
   try {
     const value = parseJsonc(text, errors, {
       allowTrailingComma: true,

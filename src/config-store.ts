@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { parseConfig } from "./config.ts";
 import { redact } from "./redact.ts";
+import type { Config } from "./types.ts";
 
 export type ConfigStoreIo = {
   read: (filePath: string) => string;
@@ -8,7 +9,7 @@ export type ConfigStoreIo = {
 };
 
 export type ConfigStore = {
-  get: () => Record<string, any> | null;
+  get: () => Config | null;
   errors: () => string[];
 };
 
@@ -30,14 +31,14 @@ export function createConfigStore(
 ): ConfigStore {
   let lastMtime: number | null = null;
   let loadedOnce = false;
-  let current: Record<string, any> | null = null;
+  let current: Config | null = null;
   let currentErrors: string[] = [];
 
   function load(): void {
     try {
       const result = parseConfig(io.read(filePath));
       if (result.ok) {
-        current = result.value;
+        current = result.value as unknown as Config;
         currentErrors = [];
         return;
       }
@@ -49,7 +50,7 @@ export function createConfigStore(
     }
   }
 
-  function get(): Record<string, any> | null {
+  function get(): Config | null {
     let mtime: number | null = null;
     try {
       mtime = io.mtimeMs(filePath);
