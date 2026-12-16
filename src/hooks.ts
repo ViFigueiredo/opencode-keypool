@@ -256,6 +256,7 @@ export function createHooks(options: HooksOptions) {
   let lastConfigErrors = "";
   function reportConfigErrors(): void {
     try {
+      options.store.get(); // relê o arquivo se mudou; só depois `errors()` reflete a edição
       const errors = options.store.errors?.() ?? [];
       const signature = JSON.stringify(errors);
       if (errors.length === 0) {

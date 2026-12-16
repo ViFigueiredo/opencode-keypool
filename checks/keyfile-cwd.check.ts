@@ -112,3 +112,20 @@ test("config_invalid nunca carrega chave nem trecho de chave", async () => {
   await hooks.modelRequest({ sessionID: "s1", agent: "ag", model: { providerID: "go" }, kind: "primary", headers: {} } as any);
   assert.equal(JSON.stringify(logs).includes("FAKE0123456789abcdef"), false);
 });
+
+// Achado no teste real: `errors()` do store so reflete a edicao depois que `get()` rele o arquivo. O hook precisa
+// atualizar (get) ANTES de consultar os erros, senao a config invalida so aparece na requisicao seguinte (ou nunca).
+test("config_invalid aparece na mesma requisicao em que o arquivo mudou (get() antes de errors())", async () => {
+  const logs: any[] = [];
+  let lido = false;
+  const store = {
+    get: () => {
+      lido = true; // so aqui o store percebe a edicao
+      return null;
+    },
+    errors: () => (lido ? ["Conta com name inválido"] : []),
+  };
+  const hooks = createHooks({ store, log: (e: any) => logs.push(e) } as any);
+  await hooks.modelRequest({ sessionID: "s1", agent: "ag", model: { providerID: "go" }, kind: "primary", headers: {} } as any);
+  assert.equal(logs.filter((l) => l.ev === "config_invalid").length, 1);
+});
