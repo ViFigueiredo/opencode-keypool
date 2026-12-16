@@ -1,0 +1,305 @@
+import { failover } from "./failover.ts";
+import { applyAuth } from "./headers.ts";
+import { readKey as readAccountKey } from "./keys.ts";
+import { logEvent } from "./log.ts";
+import { createPicker, MAX_SESSIONS } from "./picker.ts";
+
+type ProviderConfig = Record<string, any>;
+type ResolvedProvider = {
+  providerID: string;
+  config: ProviderConfig;
+  provider: ProviderConfig;
+};
+type ReadKeyFn = (providerID: string, account: string) => string | null;
+type LogFn = (event: Record<string, unknown>) => void;
+type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
+
+export type HooksOptions = {
+  store: { get: () => Record<string, any> | null | undefined };
+  readKey?: ReadKeyFn;
+  log?: LogFn;
+  fetch?: FetchFn;
+};
+
+type RequestCopy = {
+  url: string;
+  method: string;
+  headers: [string, string][];
+  body: string | null;
+};
+
+type Picker = ReturnType<typeof createPicker>;
+
+function setBounded<V>(map: Map<string, V>, key: string, value: V): void {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > MAX_SESSIONS) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+}
+
+function sessionIdOf(event: any): string | null {
+  const id = event?.sessionID;
+  if (id === undefined || id === null) return null;
+  return String(id);
+}
+
+function findProvider(
+  config: Record<string, any> | null | undefined,
+  providerID: string,
+): ProviderConfig | null {
+  const providers = config?.providers;
+  if (!providers || typeof providers !== "object" || Array.isArray(providers)) return null;
+  const provider = providers[providerID];
+  return provider && typeof provider === "object" && !Array.isArray(provider)
+    ? provider
+    : null;
+}
+
+function replaceHeaders(target: Record<string, string>, next: Record<string, string>): void {
+  for (const name of Object.keys(target)) delete target[name];
+  Object.assign(target, next);
+}
+
+function applyAuthToEventHeaders(
+  event: any,
+  provider: ProviderConfig,
+  key: string,
+  sid: string,
+): void {
+  const headers = event?.headers;
+  if (!headers || typeof headers !== "object") return;
+  const next = applyAuth(headers, {
+    key,
+    auth: provider.auth,
+    sessionID: sid,
+    preset: provider.preset,
+  });
+  replaceHeaders(headers, next);
+}
+
+function applyAuthToRequestHeaders(
+  request: Request,
+  provider: ProviderConfig,
+  key: string,
+  sid: string,
+): void {
+  const current: Record<string, string> = {};
+  for (const [name, value] of request.headers.entries()) current[name] = value;
+  const next = applyAuth(current, {
+    key,
+    auth: provider.auth,
+    sessionID: sid,
+    preset: provider.preset,
+  });
+  for (const name of Object.keys(current)) request.headers.delete(name);
+  for (const [name, value] of Object.entries(next)) request.headers.set(name, value);
+}
+
+async function captureRequest(request: Request): Promise<RequestCopy> {
+  const method = String(request.method ?? "GET").toUpperCase();
+  const body = method === "GET" || method === "HEAD" ? null : await request.clone().text();
+  const headers = [...request.headers.entries()] as [string, string][];
+  return { url: request.url, method, headers, body };
+}
+
+/**
+ * Hooks de servidor: escolha sticky de conta por provider, reforço de auth no
+ * pedido HTTP e failover na mesma chamada via `http.response`. Nunca lança:
+ * qualquer erro mantém a requisição/resposta original.
+ */
+export function createHooks(options: HooksOptions) {
+  const { store } = options;
+
+  const readKeyFn: ReadKeyFn =
+    options.readKey ??
+    ((providerID, accountName) => {
+      const provider = findProvider(store.get(), providerID);
+      if (!provider) return null;
+      const accounts = Array.isArray(provider.accounts) ? provider.accounts : [];
+      const account = accounts.find((item: any) => item?.name === accountName);
+      return account ? readAccountKey(account).key : null;
+    });
+
+  const logFn: LogFn = options.log ?? ((event) => logEvent(event));
+  const fetchFn: FetchFn = options.fetch ?? ((url, init) => fetch(url, init));
+
+  const pickers = new Map<string, { signature: string; picker: Picker }>();
+  const copies = new Map<string, RequestCopy>();
+  const sessionProviders = new Map<string, string>();
+
+  function emitLog(event: Record<string, unknown>): void {
+    try {
+      logFn(event);
+    } catch {
+      /* log é observador */
+    }
+  }
+
+  function getKey(providerID: string, account: string): string | null {
+    try {
+      const key = readKeyFn(providerID, account);
+      return typeof key === "string" && key.length > 0 ? key : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function configForProviderID(providerID: unknown): ResolvedProvider | null {
+    if (typeof providerID !== "string") return null;
+    const config = store.get();
+    const provider = findProvider(config, providerID);
+    if (!config || !provider) {
+      // Provider removido da config: o próximo uso recria o picker do zero.
+      pickers.delete(providerID);
+      return null;
+    }
+    return { providerID, config, provider };
+  }
+
+  function resolveForEvent(event: any, sid: string): ResolvedProvider | null {
+    const named = event?.model?.providerID;
+    if (typeof named === "string") return configForProviderID(named);
+    const active = sessionProviders.get(sid);
+    return active ? configForProviderID(active) : null;
+  }
+
+  function pickerFor(resolved: ResolvedProvider): Picker {
+    const { providerID, config, provider } = resolved;
+    const accounts = Array.isArray(provider.accounts) ? provider.accounts : [];
+    const names = accounts
+      .map((account: any) => account?.name)
+      .filter((name: unknown): name is string => typeof name === "string");
+    const sticky = provider.sticky ?? config.sticky;
+    const failoverStatuses = provider.failoverStatuses ?? config.failoverStatuses;
+    const cooldownMs = provider.cooldownMs ?? config.cooldownMs;
+    const signature = JSON.stringify({ names, sticky, failoverStatuses, cooldownMs });
+    const cached = pickers.get(providerID);
+    if (cached && cached.signature === signature) return cached.picker;
+
+    const picker = createPicker({
+      accounts: names,
+      hasKey: (account) => getKey(providerID, account) !== null,
+      sticky,
+      failoverStatuses,
+      cooldownMs,
+    });
+    pickers.set(providerID, { signature, picker });
+    return picker;
+  }
+
+  function makeResend(
+    resolved: ResolvedProvider,
+    copy: RequestCopy,
+    sid: string,
+    signal: AbortSignal | undefined,
+  ): (account: string) => Promise<Response | null> | null {
+    return (account) => {
+      const key = getKey(resolved.providerID, account);
+      if (!key) return null;
+      try {
+        const headers = applyAuth(Object.fromEntries(copy.headers), {
+          key,
+          auth: resolved.provider.auth,
+          sessionID: sid,
+          preset: resolved.provider.preset,
+        });
+        const pending = fetchFn(copy.url, {
+          method: copy.method,
+          headers,
+          body: copy.body,
+          signal,
+        });
+        return Promise.resolve(pending).catch(() => null);
+      } catch {
+        return null;
+      }
+    };
+  }
+
+  async function modelRequest(event: any): Promise<void> {
+    try {
+      const sid = sessionIdOf(event);
+      if (!sid) return;
+      const resolved = configForProviderID(event?.model?.providerID);
+      if (!resolved) return;
+      setBounded(sessionProviders, sid, resolved.providerID);
+
+      const picker = pickerFor(resolved);
+      const before = picker.assignedTo(sid);
+      const account = picker.pick(sid);
+      const key = account ? getKey(resolved.providerID, account) : null;
+      if (account !== before) {
+        emitLog(
+          account && key
+            ? { ev: "assign", sessionID: sid, account }
+            : { ev: "no_account", sessionID: sid, account: account ?? null },
+        );
+      }
+      if (!account || !key) return;
+      applyAuthToEventHeaders(event, resolved.provider, key, sid);
+    } catch {
+      /* falha segura: mantém os headers originais */
+    }
+  }
+
+  async function httpRequest(event: any): Promise<void> {
+    try {
+      const sid = sessionIdOf(event);
+      if (!sid) return;
+      const resolved = resolveForEvent(event, sid);
+      if (!resolved) return;
+      const request = event?.request;
+      if (!request) return;
+
+      const picker = pickerFor(resolved);
+      const account = picker.assignedTo(sid);
+      const key = account ? getKey(resolved.providerID, account) : null;
+      if (account && key) {
+        try {
+          applyAuthToRequestHeaders(request, resolved.provider, key, sid);
+        } catch {
+          /* Request imutável: mantém o header já aplicado em model.request */
+        }
+      }
+      try {
+        const copy = await captureRequest(request);
+        setBounded(copies, sid, copy);
+      } catch {
+        copies.delete(sid); // sem cópia, sem reenvio na mesma chamada
+      }
+    } catch {
+      /* falha segura */
+    }
+  }
+
+  async function httpResponse(event: any): Promise<void> {
+    try {
+      const sid = sessionIdOf(event);
+      if (!sid) return;
+      const original: Response | undefined = event?.response;
+      if (!original) return;
+      const resolved = resolveForEvent(event, sid);
+      if (!resolved) return;
+
+      const picker = pickerFor(resolved);
+      const copy = copies.get(sid);
+      copies.delete(sid);
+      const send = copy
+        ? makeResend(resolved, copy, sid, event?.request?.signal)
+        : () => null;
+      event.response = await failover({
+        picker,
+        sessionID: sid,
+        response: original,
+        send,
+        onEvent: (failureEvent) => emitLog({ ...failureEvent, sessionID: sid }),
+      });
+    } catch {
+      /* falha segura: mantém a resposta original */
+    }
+  }
+
+  return { modelRequest, httpRequest, httpResponse };
+}
