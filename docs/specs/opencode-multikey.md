@@ -1,0 +1,128 @@
+# opencode-multikey — SDD
+
+Status: rascunho para revisão · 2026-12-15 · alvo: OpenCode v2.4+ (API `@opencode/plugin` v2)
+
+## 1. Objetivo
+
+Um pacote npm único, com três partes, que:
+
+1. **server** — usa várias chaves/contas do mesmo provider com redundância: round robin sticky por sessão,
+   cooldown por conta e **failover na mesma chamada** (se a conta da sessão falha, o pedido é refeito com a próxima,
+   sem o OpenCode ver o erro);
+2. **tui** — tela dentro do OpenCode para configurar providers, contas, e o modelo/cadeia de fallback de cada subagente;
+3. **preset** `opencode-go` — pré-configura o que o OpenCode Go exige.
+
+Quando todas as contas falham, o erro sobe normalmente e o fallback entre modelos (plugin `opencode-runtime-fallback`)
+assume. O projeto **não** reimplementa esse fallback entre modelos.
+
+Não-objetivos: gateway/proxy próprio; contornar limites de provedores; armazenar chaves no `opencode.json`.
+
+## 2. Decisões e por quê (evidência do protótipo de 2026-12-15)
+
+| Decisão | Motivo |
+|---|---|
+| Troca de header por requisição (`model.request` + `http.request`), não `credential.activate` | `activate` é global: trocar a credencial ativa a cada sessão quebra sessões paralelas. O plugin de servidor só tem `credential.activate`, sem `list` (`plugin.d.ts`). |
+| Chaves em arquivos próprios (`chmod 600`) ou variável de ambiente, nunca no JSON | O diálogo `prompt` do TUI **não mascara** entrada (`DialogPromptOptions` só tem title/description/placeholder/value). Logo o TUI nunca recebe a chave digitada: pede o **caminho do arquivo** ou o **nome da env var**. |
+| Failover via `http.response` mutável | `SessionHttpResponse.response` é mutável: dá para devolver a resposta da conta B no lugar da 401/429 da A. Validado ao vivo (401 → B em ~0,5 s). |
+| Sticky por sessão (padrão) | Preserva o cache de prompt do provedor; troca só entre sessões ou em falha. Modo `requests:N` opcional. |
+| Config em `multikey.jsonc` próprio | Não mexe no `opencode.json` além do registro do plugin; leitura barata e a quente. |
+| Fallback entre modelos via `opencode-fallback.jsonc` do runtime-fallback | Esse plugin já lê esse arquivo (`~/.config/opencode/opencode-fallback.jsonc`); o TUI só o gera. |
+
+## 3. Arquitetura
+
+```
+OpenCode v2 ── hooks ──▶ server plugin (src/server)
+  model.request  ─▶ pick(session) → header Authorization/x-api-key + extras do preset
+  http.request   ─▶ reforça header; guarda cópia do pedido (1 por sessão)
+  http.response  ─▶ status de conta (401/402/403/429)? cooldown + refaz com a próxima conta
+                    todas falharam → devolve a última resposta → runtime-fallback (modelo seguinte)
+TUI plugin (src/tui) ── fs ──▶ multikey.jsonc · opencode-fallback.jsonc · agents.<n>.model
+```
+
+Módulos puros (testáveis sem host): `picker` (round robin/sticky/cooldown), `failover`, `headers`, `config`
+(schema + validação), `redact`, `jsonc-edit` (escrita atômica preservando comentários).
+
+## 4. Esquema de `multikey.jsonc`
+
+```jsonc
+{
+  "version": 1,
+  "providers": {
+    "go": {                                   // = providerID usado no opencode.json
+      "preset": "opencode-go",                // opcional: header de sessão + user agent
+      "accounts": [
+        { "name": "conta-a", "keyFile": "~/.config/opencode/secrets/go_a_key" },
+        { "name": "conta-b", "env": "GO_KEY_B" }     // keyFile OU env, nunca o valor
+      ],
+      "auth": { "header": "Authorization", "scheme": "Bearer" },   // ou x-api-key sem scheme
+      "sticky": "session",                    // "session" | { "requests": 3 }
+      "failoverStatuses": [401, 402, 403, 429],
+      "cooldownMs": { "429": 120000, "auth": 3600000 }
+    }
+  }
+}
+```
+
+Validação: `name` único `[A-Za-z0-9_-]`; exatamente um de `keyFile`/`env`; `keyFile` fora do repo do projeto e do
+`.git`; rejeita chave em claro (padrões `sk-`, `oc_`, `Bearer …`) em qualquer campo.
+
+## 5. Segurança (OWASP/ASVS)
+
+- **Segredos**: nunca em log, telemetria, toast, mensagem de erro nem no `opencode.json`. Log JSONL só com
+  `ev`, `sid`, `account` (nome), `status`. Testes verificam ausência de chave em toda saída.
+- **Arquivos**: o instalador cria `secrets/` com `0700` e verifica/ajusta `0600`; recusa chave lida de arquivo
+  legível por outros (`g+r`/`o+r`) com aviso e correção opcional.
+- **Escrita de config**: atômica (tmp + rename), backup datado antes, nunca sobrescreve comentário/estrutura que não
+  gerencia; `--dry-run` mostra o diff.
+- **Cópia do pedido** para failover fica só em memória, 1 por sessão, limite de sessões; descartada após a resposta.
+- **Entrada**: caminhos expandidos e normalizados; nomes validados; sem `eval`/exec; sem rede além do reenvio ao
+  mesmo host do pedido original (o reenvio usa a URL do próprio pedido).
+- **Supply chain**: poucas dependências (`jsonc-parser`), `npm publish --provenance`, lockfile, SAST na CI.
+- **Falha segura**: erro em qualquer hook → mantém a requisição original (nunca derruba o OpenCode).
+
+## 6. Termos de uso e posicionamento (obrigatório no README)
+
+Alguns provedores (ex.: OpenCode Go) monitoram abuso e podem restringir uso de múltiplas contas. O projeto é
+**redundância para contas/chaves legítimas do próprio usuário** (ex.: pessoal + equipe), **não** uma forma de
+contornar limites. O README traz esse aviso, exige que o usuário verifique os termos do provedor e o preset
+mantém user agent próprio e `x-opencode-session` estável (como o Go pede).
+
+## 7. TUI (plugin `./tui`)
+
+Comandos de paleta/slash: `/multikey` abre o menu. Fluxos (todos com confirmação e diff antes de gravar):
+
+1. **Provider/contas**: escolher provider (lista de `data.location.provider`), adicionar conta (nome + `keyFile`
+   ou env var), testar (um `GET /models` sem corpo sensível), remover.
+2. **Subagentes**: listar agentes carregados; escolher modelo primário e cadeia de fallback (select com busca,
+   modelos de `data.location.model`); grava `agents.<n>.model` e `opencode-fallback.jsonc`.
+3. **Estado**: contas, cooldowns ativos, última falha por conta (lê o log sem segredos).
+4. **Desfazer**: restaura o último backup.
+
+Limites conhecidos: sem input mascarado → a chave nunca é digitada no TUI; o TUI cria o arquivo vazio com `0600`
+e mostra o caminho para o usuário colar a chave fora do TUI (ou aponta a env var).
+Escrever config exige reiniciar o OpenCode (recarga a quente não verificada) → o TUI avisa.
+
+## 8. Plano de testes (RED primeiro)
+
+Unit (`node --test checks/*.check.ts`; pasta `checks/` porque o opencode.json global nega edição em `tests/`): picker (alternância, sticky, `requests:N`, cooldown/expiração, mapa limitado, sem chave),
+failover (sucesso na 2ª, todas falham, status fora da lista, sem cópia, eventos), headers (caixa, duplicatas,
+presets), config (schema, rejeição de segredo em claro, `keyFile` inseguro), jsonc-edit (preserva comentários,
+atômico, backup), redact (nenhuma saída contém chave). Contrato: simular `Request/Response` reais.
+Integração (CI opcional/manual): host OpenCode v2 com provider mock local retornando 429/401.
+
+## 9. Distribuição
+
+- Repo `opencode-multikey` (MIT), pacote npm com exports `.`(server), `./tui`, `./rpc` se necessário.
+- Instalação: `plugins: ["opencode-multikey"]` no `opencode.json` (ou via TUI `/multikey install`).
+- CI: lint, typecheck, testes, `npm audit`, SAST; matriz com a versão mínima suportada do OpenCode.
+- **Publicação no GitHub/npm só após revisão do dono do repo.**
+
+## 10. Riscos e perguntas em aberto
+
+1. Hooks `http.*`/`model.request` são API do v2; podem mudar — declarar versão mínima e testar na CI.
+2. Compatibilidade do `http.response` mutável com respostas em streaming já iniciadas (o failover só age em
+   status de erro, antes do corpo ser consumido) — cobrir em teste de integração.
+3. Recarga a quente do `opencode.json`/`multikey.jsonc`: o plugin relê `multikey.jsonc` por mtime; o `opencode.json`
+   exige reinício.
+4. `credential.list()` no TUI pode expor `value` — o projeto **não** o chama.
+5. Termos dos provedores (ver §6) — decisão e texto finais do README são do dono do projeto.

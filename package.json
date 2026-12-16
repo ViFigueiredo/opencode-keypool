@@ -1,0 +1,15 @@
+{
+  "name": "opencode-multikey",
+  "version": "0.0.0",
+  "description": "Multi-key/multi-account redundancy and a config TUI for OpenCode v2+",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22.6" },
+  "scripts": {
+    "test": "node --test checks/*.check.ts"
+  },
+  "dependencies": {
+    "jsonc-parser": "^3.3.1"
+  }
+}
