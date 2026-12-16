@@ -43,15 +43,16 @@ function expandHome(filePath: string, home: string): string {
   return filePath;
 }
 
-function isSafeKeyFile(raw: string, cwd: string, home: string): boolean {
+/**
+ * Caminho absoluto (ou `~/…`) e fora de `.git`. NÃO depende do `process.cwd()`: o diretório de trabalho do
+ * servidor do OpenCode varia conforme quem o iniciou, e validar contra ele deixava a config inteira inválida
+ * (e o plugin inerte) quando o servidor subia a partir do home.
+ */
+function isSafeKeyFile(raw: string, home: string): boolean {
   if (raw.length === 0) return false;
-  const resolved = path.resolve(cwd, expandHome(raw, home));
-  const relative = path.relative(cwd, resolved);
-  const insideCwd =
-    relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
-  if (insideCwd) return false;
-  if (resolved.split(path.sep).includes(".git")) return false;
-  return true;
+  const expanded = expandHome(raw, home);
+  if (!path.isAbsolute(expanded)) return false;
+  return !path.resolve(expanded).split(path.sep).includes(".git");
 }
 
 function validateSticky(value: unknown, errors: string[]): void {
@@ -108,7 +109,6 @@ function validateAuth(value: unknown, errors: string[]): void {
 function validateAccount(
   account: unknown,
   seenNames: Set<string>,
-  cwd: string,
   home: string,
   errors: string[],
 ): void {
@@ -131,14 +131,13 @@ function validateAccount(
   if (hasKeyFile === hasEnv) {
     errors.push("Conta deve ter exatamente um de keyFile ou env");
   }
-  if (hasKeyFile && !isSafeKeyFile(account.keyFile as string, cwd, home)) {
-    errors.push("keyFile inseguro");
+  if (hasKeyFile && !isSafeKeyFile(account.keyFile as string, home)) {
+    errors.push("keyFile inválido: use caminho absoluto ou ~/…, fora de .git");
   }
 }
 
 function validateProvider(
   config: unknown,
-  cwd: string,
   home: string,
   errors: string[],
 ): void {
@@ -152,7 +151,7 @@ function validateProvider(
   } else {
     const seenNames = new Set<string>();
     for (const account of config.accounts) {
-      validateAccount(account, seenNames, cwd, home, errors);
+      validateAccount(account, seenNames, home, errors);
     }
   }
 
@@ -197,10 +196,9 @@ export function parseConfig(jsonc: string): ConfigResult {
   if (!isRecord(parsed.providers)) {
     errors.push("providers deve ser um objeto");
   } else {
-    const cwd = process.cwd();
     const home = os.homedir();
     for (const provider of Object.values(parsed.providers)) {
-      validateProvider(provider, cwd, home, errors);
+      validateProvider(provider, home, errors);
     }
   }
 

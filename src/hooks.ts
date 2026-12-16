@@ -2,6 +2,7 @@ import { failover } from "./failover.ts";
 import { applyAuth } from "./headers.ts";
 import { readKey as readAccountKey } from "./keys.ts";
 import { logEvent } from "./log.ts";
+import { redact } from "./redact.ts";
 import { createPicker, MAX_SESSIONS } from "./picker.ts";
 import type { Config, ProviderConfig, AccountConfig, HostEvent, SessionModelRequest, HttpRequest, HttpResponse } from "./types.ts";
 
@@ -15,7 +16,7 @@ type LogFn = (event: Record<string, unknown>) => void;
 type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
 
 export type HooksOptions = {
-  store: { get: () => Config | null | undefined };
+  store: { get: () => Config | null | undefined; errors?: () => string[] };
   readKey?: ReadKeyFn;
   log?: LogFn;
   fetch?: FetchFn;
@@ -251,7 +252,26 @@ export function createHooks(options: HooksOptions) {
     };
   }
 
+  /** Config inválida não pode ser silenciosa: registra uma vez por conjunto de erros (sem segredo). */
+  let lastConfigErrors = "";
+  function reportConfigErrors(): void {
+    try {
+      const errors = options.store.errors?.() ?? [];
+      const signature = JSON.stringify(errors);
+      if (errors.length === 0) {
+        lastConfigErrors = "";
+        return;
+      }
+      if (signature === lastConfigErrors) return;
+      lastConfigErrors = signature;
+      emitLog({ ev: "config_invalid", errors: errors.map((e) => redact(e)) });
+    } catch {
+      /* diagnóstico nunca derruba o host */
+    }
+  }
+
   async function modelRequest(event: HostEvent): Promise<void> {
+    reportConfigErrors();
     try {
       const sid = sessionIdOf(event);
       if (!sid) return;
